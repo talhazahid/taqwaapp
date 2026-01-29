@@ -1,0 +1,82 @@
+[
+  {
+    "name": "DESCRIPTION.en_us.html",
+    "path": "ofl/inter/DESCRIPTION.en_us.html",
+    "sha": "038192be31729a7460ca9acf12a9f94da9817d2f",
+    "size": 627,
+    "url": "https://api.github.com/repos/google/fonts/contents/ofl/inter/DESCRIPTION.en_us.html?ref=main",
+    "html_url": "https://github.com/google/fonts/blob/main/ofl/inter/DESCRIPTION.en_us.html",
+    "git_url": "https://api.github.com/repos/google/fonts/git/blobs/038192be31729a7460ca9acf12a9f94da9817d2f",
+    "download_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/DESCRIPTION.en_us.html",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/google/fonts/contents/ofl/inter/DESCRIPTION.en_us.html?ref=main",
+      "git": "https://api.github.com/repos/google/fonts/git/blobs/038192be31729a7460ca9acf12a9f94da9817d2f",
+      "html": "https://github.com/google/fonts/blob/main/ofl/inter/DESCRIPTION.en_us.html"
+    }
+  },
+  {
+    "name": "Inter-Italic[opsz,wght].ttf",
+    "path": "ofl/inter/Inter-Italic[opsz,wght].ttf",
+    "sha": "c177578428248f08eedcc60e292acc6f414c2167",
+    "size": 906596,
+    "url": "https://api.github.com/repos/google/fonts/contents/ofl/inter/Inter-Italic[opsz,wght].ttf?ref=main",
+    "html_url": "https://github.com/google/fonts/blob/main/ofl/inter/Inter-Italic[opsz,wght].ttf",
+    "git_url": "https://api.github.com/repos/google/fonts/git/blobs/c177578428248f08eedcc60e292acc6f414c2167",
+    "download_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter-Italic%5Bopsz%2Cwght%5D.ttf",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/google/fonts/contents/ofl/inter/Inter-Italic[opsz,wght].ttf?ref=main",
+      "git": "https://api.github.com/repos/google/fonts/git/blobs/c177578428248f08eedcc60e292acc6f414c2167",
+      "html": "https://github.com/google/fonts/blob/main/ofl/inter/Inter-Italic[opsz,wght].ttf"
+    }
+  },
+  {
+    "name": "Inter[opsz,wght].ttf",
+    "path": "ofl/inter/Inter[opsz,wght].ttf",
+    "sha": "047c92f6e2212473dc436020afed689527076d44",
+    "size": 876576,
+    "url": "https://api.github.com/repos/google/fonts/contents/ofl/inter/Inter[opsz,wght].ttf?ref=main",
+    "html_url": "https://github.com/google/fonts/blob/main/ofl/inter/Inter[opsz,wght].ttf",
+    "git_url": "https://api.github.com/repos/google/fonts/git/blobs/047c92f6e2212473dc436020afed689527076d44",
+    "download_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/Inter%5Bopsz%2Cwght%5D.ttf",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/google/fonts/contents/ofl/inter/Inter[opsz,wght].ttf?ref=main",
+      "git": "https://api.github.com/repos/google/fonts/git/blobs/047c92f6e2212473dc436020afed689527076d44",
+      "html": "https://github.com/google/fonts/blob/main/ofl/inter/Inter[opsz,wght].ttf"
+    }
+  },
+  {
+    "name": "METADATA.pb",
+    "path": "ofl/inter/METADATA.pb",
+    "sha": "2b68e433ea1923f86fa295977274a84e878d65ec",
+    "size": 1342,
+    "url": "https://api.github.com/repos/google/fonts/contents/ofl/inter/METADATA.pb?ref=main",
+    "html_url": "https://github.com/google/fonts/blob/main/ofl/inter/METADATA.pb",
+    "git_url": "https://api.github.com/repos/google/fonts/git/blobs/2b68e433ea1923f86fa295977274a84e878d65ec",
+    "download_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/METADATA.pb",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/google/fonts/contents/ofl/inter/METADATA.pb?ref=main",
+      "git": "https://api.github.com/repos/google/fonts/git/blobs/2b68e433ea1923f86fa295977274a84e878d65ec",
+      "html": "https://github.com/google/fonts/blob/main/ofl/inter/METADATA.pb"
+    }
+  },
+  {
+    "name": "OFL.txt",
+    "path": "ofl/inter/OFL.txt",
+    "sha": "21f6aff961064c2e429f570995e446bcdd555422",
+    "size": 4377,
+    "url": "https://api.github.com/repos/google/fonts/contents/ofl/inter/OFL.txt?ref=main",
+    "html_url": "https://github.com/google/fonts/blob/main/ofl/inter/OFL.txt",
+    "git_url": "https://api.github.com/repos/google/fonts/git/blobs/21f6aff961064c2e429f570995e446bcdd555422",
+    "download_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/inter/OFL.txt",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/google/fonts/contents/ofl/inter/OFL.txt?ref=main",
+      "git": "https://api.github.com/repos/google/fonts/git/blobs/21f6aff961064c2e429f570995e446bcdd555422",
+      "html": "https://github.com/google/fonts/blob/main/ofl/inter/OFL.txt"
+    }
+  }
+]

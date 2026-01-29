@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="@drawable/widget_background">
+
+    <TextView
+        android:id="@+id/widget_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Prayer Times"
+        android:textColor="#1D1A16"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="6dp"
+        android:background="#E7DCC6" />
+
+    <LinearLayout
+        android:id="@+id/row_fajr"
+        style="@style/WidgetPrayerRow">
+        <TextView
+            android:id="@+id/label_fajr"
+            style="@style/WidgetPrayerLabel"
+            android:text="Fajr" />
+        <TextView
+            android:id="@+id/time_fajr"
+            style="@style/WidgetPrayerTime"
+            android:text="05:12 AM" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/row_dhuhr"
+        style="@style/WidgetPrayerRow">
+        <TextView
+            android:id="@+id/label_dhuhr"
+            style="@style/WidgetPrayerLabel"
+            android:text="Dhuhr" />
+        <TextView
+            android:id="@+id/time_dhuhr"
+            style="@style/WidgetPrayerTime"
+            android:text="01:02 PM" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/row_asr"
+        style="@style/WidgetPrayerRow">
+        <TextView
+            android:id="@+id/label_asr"
+            style="@style/WidgetPrayerLabel"
+            android:text="Asr" />
+        <TextView
+            android:id="@+id/time_asr"
+            style="@style/WidgetPrayerTime"
+            android:text="04:12 PM" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/row_maghrib"
+        style="@style/WidgetPrayerRow">
+        <TextView
+            android:id="@+id/label_maghrib"
+            style="@style/WidgetPrayerLabel"
+            android:text="Maghrib" />
+        <TextView
+            android:id="@+id/time_maghrib"
+            style="@style/WidgetPrayerTime"
+            android:text="06:25 PM" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/row_isha"
+        style="@style/WidgetPrayerRow">
+        <TextView
+            android:id="@+id/label_isha"
+            style="@style/WidgetPrayerLabel"
+            android:text="Isha" />
+        <TextView
+            android:id="@+id/time_isha"
+            style="@style/WidgetPrayerTime"
+            android:text="07:50 PM" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="8dp"
+        android:background="#E7DCC6" />
+
+    <TextView
+        android:id="@+id/widget_gregorian"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Wed, Jan 22"
+        android:textSize="11sp"
+        android:textColor="#2A2420" />
+
+    <TextView
+        android:id="@+id/widget_hijri"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="1 Sha'ban 1447"
+        android:textSize="11sp"
+        android:textColor="#6D6458" />
+
+    <TextView
+        android:id="@+id/widget_location"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="Karachi, Pakistan"
+        android:textSize="11sp"
+        android:textColor="#6D6458" />
+</LinearLayout>

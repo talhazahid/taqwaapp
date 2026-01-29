@@ -1,0 +1,66 @@
+[
+  {
+    "name": "DESCRIPTION.en_us.html",
+    "path": "ofl/sora/DESCRIPTION.en_us.html",
+    "sha": "43a6980c02e4b86aa77e1911331ef4e1672747d6",
+    "size": 995,
+    "url": "https://api.github.com/repos/google/fonts/contents/ofl/sora/DESCRIPTION.en_us.html?ref=main",
+    "html_url": "https://github.com/google/fonts/blob/main/ofl/sora/DESCRIPTION.en_us.html",
+    "git_url": "https://api.github.com/repos/google/fonts/git/blobs/43a6980c02e4b86aa77e1911331ef4e1672747d6",
+    "download_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/sora/DESCRIPTION.en_us.html",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/google/fonts/contents/ofl/sora/DESCRIPTION.en_us.html?ref=main",
+      "git": "https://api.github.com/repos/google/fonts/git/blobs/43a6980c02e4b86aa77e1911331ef4e1672747d6",
+      "html": "https://github.com/google/fonts/blob/main/ofl/sora/DESCRIPTION.en_us.html"
+    }
+  },
+  {
+    "name": "METADATA.pb",
+    "path": "ofl/sora/METADATA.pb",
+    "sha": "a68170c94fb43a2062ade1313590fb74ba9cc9b2",
+    "size": 552,
+    "url": "https://api.github.com/repos/google/fonts/contents/ofl/sora/METADATA.pb?ref=main",
+    "html_url": "https://github.com/google/fonts/blob/main/ofl/sora/METADATA.pb",
+    "git_url": "https://api.github.com/repos/google/fonts/git/blobs/a68170c94fb43a2062ade1313590fb74ba9cc9b2",
+    "download_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/sora/METADATA.pb",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/google/fonts/contents/ofl/sora/METADATA.pb?ref=main",
+      "git": "https://api.github.com/repos/google/fonts/git/blobs/a68170c94fb43a2062ade1313590fb74ba9cc9b2",
+      "html": "https://github.com/google/fonts/blob/main/ofl/sora/METADATA.pb"
+    }
+  },
+  {
+    "name": "OFL.txt",
+    "path": "ofl/sora/OFL.txt",
+    "sha": "f1d9d6af7ba46af6c2da765fa123d93239c913f5",
+    "size": 4385,
+    "url": "https://api.github.com/repos/google/fonts/contents/ofl/sora/OFL.txt?ref=main",
+    "html_url": "https://github.com/google/fonts/blob/main/ofl/sora/OFL.txt",
+    "git_url": "https://api.github.com/repos/google/fonts/git/blobs/f1d9d6af7ba46af6c2da765fa123d93239c913f5",
+    "download_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/sora/OFL.txt",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/google/fonts/contents/ofl/sora/OFL.txt?ref=main",
+      "git": "https://api.github.com/repos/google/fonts/git/blobs/f1d9d6af7ba46af6c2da765fa123d93239c913f5",
+      "html": "https://github.com/google/fonts/blob/main/ofl/sora/OFL.txt"
+    }
+  },
+  {
+    "name": "Sora[wght].ttf",
+    "path": "ofl/sora/Sora[wght].ttf",
+    "sha": "3b93d661fa07f5948799ba29979009b409cd4740",
+    "size": 111400,
+    "url": "https://api.github.com/repos/google/fonts/contents/ofl/sora/Sora[wght].ttf?ref=main",
+    "html_url": "https://github.com/google/fonts/blob/main/ofl/sora/Sora[wght].ttf",
+    "git_url": "https://api.github.com/repos/google/fonts/git/blobs/3b93d661fa07f5948799ba29979009b409cd4740",
+    "download_url": "https://raw.githubusercontent.com/google/fonts/main/ofl/sora/Sora%5Bwght%5D.ttf",
+    "type": "file",
+    "_links": {
+      "self": "https://api.github.com/repos/google/fonts/contents/ofl/sora/Sora[wght].ttf?ref=main",
+      "git": "https://api.github.com/repos/google/fonts/git/blobs/3b93d661fa07f5948799ba29979009b409cd4740",
+      "html": "https://github.com/google/fonts/blob/main/ofl/sora/Sora[wght].ttf"
+    }
+  }
+]

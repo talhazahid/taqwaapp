@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:id="@+id/widget_next_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Next prayer"
+        android:textColor="#6D6458"
+        android:textSize="12sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_next_prayer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Asr"
+        android:textColor="#1D1A16"
+        android:textSize="20sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_next_time"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="04:32 PM"
+        android:textColor="#1D1A16"
+        android:textSize="26sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/widget_countdown_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Next prayer in"
+        android:textColor="#6D6458"
+        android:textSize="11sp"
+        android:layout_marginTop="8dp" />
+
+    <TextView
+        android:id="@+id/widget_countdown_value"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="01:12:09"
+        android:textColor="#1D1A16"
+        android:textSize="24sp"
+        android:textStyle="bold" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="12dp"
+        android:layout_marginBottom="8dp"
+        android:background="#E7DCC6" />
+
+    <TextView
+        android:id="@+id/widget_gregorian"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Wed, Jan 22"
+        android:textColor="#2A2420"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/widget_hijri"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="29 Jumada al-Awwal 1447"
+        android:textColor="#6D6458"
+        android:textSize="11sp" />
+
+    <TextView
+        android:id="@+id/widget_location"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="Karachi, Pakistan"
+        android:textColor="#6D6458"
+        android:textSize="11sp" />
+</LinearLayout>
