@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../services/hadith_service.dart';
 import '../services/navigation_service.dart';
+import '../services/prayer_service.dart';
 import '../theme/app_theme.dart';
-import 'calendar_screen.dart';
+import 'hadith_screen.dart';
 import 'home_screen.dart';
 import 'more_screen.dart';
 import 'quran_screen.dart';
@@ -15,9 +17,13 @@ class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
     this.initialIndex = 0,
+    this.initialPrayerData,
+    this.initialHadith,
   });
 
   final int initialIndex;
+  final PrayerData? initialPrayerData;
+  final HadithItem? initialHadith;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -26,11 +32,18 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   late int _currentIndex;
   late final StreamSubscription<String> _targetSubscription;
+  final ValueNotifier<int> _homeRefreshTicker = ValueNotifier(0);
 
   void _selectTab(int index) {
-    setState(() {
-      _currentIndex = index;
-    });
+    final wasHome = _currentIndex == 0;
+    if (_currentIndex != index) {
+      setState(() {
+        _currentIndex = index;
+      });
+    }
+    if (index == 0 && !wasHome) {
+      _homeRefreshTicker.value += 1;
+    }
   }
 
   @override
@@ -43,6 +56,9 @@ class _HomeShellState extends State<HomeShell> {
         setState(() {
           _currentIndex = nextIndex;
         });
+        if (nextIndex == 0) {
+          _homeRefreshTicker.value += 1;
+        }
       }
     });
     _loadInitialTarget();
@@ -61,6 +77,7 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void dispose() {
     _targetSubscription.cancel();
+    _homeRefreshTicker.dispose();
     super.dispose();
   }
 
@@ -68,10 +85,15 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final screens = [
-      HomeScreen(onNavigate: _selectTab),
+      HomeScreen(
+        onNavigate: _selectTab,
+        refreshListenable: _homeRefreshTicker,
+        initialPrayerData: widget.initialPrayerData,
+        initialHadith: widget.initialHadith,
+      ),
       const SalahScreen(),
       const QuranScreen(),
-      const CalendarScreen(),
+      const HadithScreen(),
       const MoreScreen(),
     ];
     return Scaffold(
@@ -89,7 +111,7 @@ class _HomeShellState extends State<HomeShell> {
           BottomNavigationBarItem(icon: Icon(Icons.home_filled), label: 'Home'),
           BottomNavigationBarItem(icon: Icon(Icons.schedule), label: 'Salah'),
           BottomNavigationBarItem(icon: Icon(Icons.headphones), label: 'Quran'),
-          BottomNavigationBarItem(icon: Icon(Icons.calendar_month), label: 'Calendar'),
+          BottomNavigationBarItem(icon: Icon(Icons.menu_book), label: 'Hadees'),
           BottomNavigationBarItem(icon: Icon(Icons.more_horiz), label: 'More'),
         ],
       ),

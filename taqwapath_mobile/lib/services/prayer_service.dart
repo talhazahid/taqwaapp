@@ -12,6 +12,7 @@ class PrayerSettings {
     required this.country,
     required this.method,
     required this.school,
+    this.methodSettings,
     required this.latitude,
     required this.longitude,
   });
@@ -20,6 +21,7 @@ class PrayerSettings {
   final String country;
   final int method;
   final int school;
+  final String? methodSettings;
   final double? latitude;
   final double? longitude;
 
@@ -28,6 +30,7 @@ class PrayerSettings {
     String? country,
     int? method,
     int? school,
+    String? methodSettings,
     double? latitude,
     double? longitude,
   }) {
@@ -36,6 +39,7 @@ class PrayerSettings {
       country: country ?? this.country,
       method: method ?? this.method,
       school: school ?? this.school,
+      methodSettings: methodSettings ?? this.methodSettings,
       latitude: latitude ?? this.latitude,
       longitude: longitude ?? this.longitude,
     );
@@ -81,28 +85,52 @@ class PrayerService {
   static const _baseUrl = 'https://api.aladhan.com/v1';
   static const _defaultCity = 'Karachi';
   static const _defaultCountry = 'Pakistan';
-  static const _defaultMethod = 3;
-  static const _defaultSchool = 1;
+  static const int defaultMethod = 3;
+  static const int defaultSchool = 1;
+  static const int customMethodId = 99;
+  // We schedule a rolling window of offline alarms, but prayer calendars are cached per-year.
+  // Prefetch next year close enough to year-end so alarms never stop on Jan 1st if the user
+  // doesn't open the app.
+  static const int _yearlyCachePrefetchDays = 60;
+  static const _jumuahLabel = "Jumu'ah";
 
   static const _prefCity = 'taqwa.city';
   static const _prefCountry = 'taqwa.country';
   static const _prefMethod = 'taqwa.method';
   static const _prefSchool = 'taqwa.school';
+  static const _prefMethodSettings = 'taqwa.method.settings';
   static const _prefLat = 'taqwa.latitude';
   static const _prefLng = 'taqwa.longitude';
   static const _prefCachedPrayer = 'taqwa.cached.prayer';
   static const _prefCachedPrayerYearly = 'taqwa.cached.prayer.yearly';
   static const _prefCachedPrayerYearlyV2 = 'taqwa.cached.prayer.yearly.v2';
+  static const double _bogusLat = 8.8888888;
+  static const double _bogusLng = 7.7777777;
+
+  static String displayPrayerName(
+    String name, {
+    DateTime? date,
+  }) {
+    if (name == 'Dhuhr' && date != null && date.weekday == DateTime.friday) {
+      return _jumuahLabel;
+    }
+    return name;
+  }
 
   Future<PrayerSettings> loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
+    final rawLat = prefs.getDouble(_prefLat);
+    final rawLng = prefs.getDouble(_prefLng);
+    final sanitized =
+        _isBogusCoords(rawLat, rawLng) ? null : {'lat': rawLat, 'lng': rawLng};
     return PrayerSettings(
       city: prefs.getString(_prefCity) ?? _defaultCity,
       country: prefs.getString(_prefCountry) ?? _defaultCountry,
-      method: prefs.getInt(_prefMethod) ?? _defaultMethod,
-      school: prefs.getInt(_prefSchool) ?? _defaultSchool,
-      latitude: prefs.getDouble(_prefLat),
-      longitude: prefs.getDouble(_prefLng),
+      method: prefs.getInt(_prefMethod) ?? defaultMethod,
+      school: prefs.getInt(_prefSchool) ?? defaultSchool,
+      methodSettings: prefs.getString(_prefMethodSettings),
+      latitude: sanitized?['lat'],
+      longitude: sanitized?['lng'],
     );
   }
 
@@ -112,6 +140,12 @@ class PrayerService {
     await prefs.setString(_prefCountry, settings.country);
     await prefs.setInt(_prefMethod, settings.method);
     await prefs.setInt(_prefSchool, settings.school);
+    final methodSettings = settings.methodSettings?.trim();
+    if (methodSettings != null && methodSettings.isNotEmpty) {
+      await prefs.setString(_prefMethodSettings, methodSettings);
+    } else {
+      await prefs.remove(_prefMethodSettings);
+    }
     if (settings.latitude != null) {
       await prefs.setDouble(_prefLat, settings.latitude!);
     } else {
@@ -180,6 +214,65 @@ class PrayerService {
     return _loadCachedPrayerData();
   }
 
+  /// Loads cached prayer times for a specific Gregorian date.
+  ///
+  /// Preference order:
+  /// 1) Yearly cache (most accurate offline).
+  /// 2) Monthly cache from the last successful fetch.
+  ///
+  /// Returns null if we don't have reliable cached data for that date.
+  Future<Map<String, DateTime>?> loadPrayerTimesForDate(
+    DateTime date, {
+    PrayerSettings? settings,
+    bool allowDifferentYear = false,
+  }) async {
+    final resolved = settings ?? await loadSettings();
+    final prefs = await SharedPreferences.getInstance();
+    final currentPrimary = _buildPrimarySignature(resolved);
+    final currentFallback = _buildFallbackSignature(resolved);
+
+    // 1) Yearly cache.
+    try {
+      final payload = await _loadYearlyCacheEntry(
+        prefs: prefs,
+        year: date.year,
+        currentPrimary: currentPrimary,
+        currentFallback: currentFallback,
+        allowDifferentYear: allowDifferentYear,
+      );
+      if (payload != null) {
+        final months = payload['months'] as Map<String, dynamic>?;
+        final monthEntries = months?['${date.month}'] as List<dynamic>?;
+        if (monthEntries != null && monthEntries.isNotEmpty) {
+          final entry = _findEntryForDay(monthEntries, date.day);
+          if (entry != null) {
+            final timings = entry['timings'] as Map<String, dynamic>? ?? {};
+            final times = _parseTimes(timings, date);
+            return times;
+          }
+        }
+      }
+    } catch (_) {
+      // Ignore yearly cache failures and continue to monthly fallback.
+    }
+
+    // 2) Monthly cache from last fetch.
+    try {
+      final cached = await _loadCachedPrayerData(settings: resolved);
+      final monthly = cached?.monthly ?? const <MonthlyPrayerDay>[];
+      if (monthly.isNotEmpty) {
+        final fromMonthly = _timesFromMonthlyCache(monthly, date);
+        if (fromMonthly != null) {
+          return fromMonthly;
+        }
+      }
+    } catch (_) {
+      // Ignore cache failures.
+    }
+
+    return null;
+  }
+
   Future<PrayerData> fetchByCity(
     String city,
     String country,
@@ -187,11 +280,12 @@ class PrayerService {
   ) async {
     final encodedCity = Uri.encodeComponent(city.trim());
     final encodedCountry = Uri.encodeComponent(country.trim());
+    final methodSettingsQuery = _methodSettingsQuery(settings);
     final timingUrl = Uri.parse(
-      '$_baseUrl/timingsByCity?city=$encodedCity&country=$encodedCountry&method=${settings.method}&school=${settings.school}',
+      '$_baseUrl/timingsByCity?city=$encodedCity&country=$encodedCountry&method=${settings.method}&school=${settings.school}$methodSettingsQuery',
     );
     final calendarUrl = Uri.parse(
-      '$_baseUrl/calendarByCity?city=$encodedCity&country=$encodedCountry&method=${settings.method}&school=${settings.school}&month=${DateTime.now().month}&year=${DateTime.now().year}',
+      '$_baseUrl/calendarByCity?city=$encodedCity&country=$encodedCountry&method=${settings.method}&school=${settings.school}$methodSettingsQuery&month=${DateTime.now().month}&year=${DateTime.now().year}',
     );
 
     final timingResponse = await http.get(timingUrl);
@@ -206,21 +300,7 @@ class PrayerService {
     final timings = data['timings'] as Map<String, dynamic>;
     final meta = data['meta'] as Map<String, dynamic>;
     final timezone = meta['timezone']?.toString() ?? 'Local';
-    final coords = meta['latitude'] != null && meta['longitude'] != null
-        ? {
-            'lat': (meta['latitude'] as num).toDouble(),
-            'lng': (meta['longitude'] as num).toDouble(),
-          }
-        : null;
-
-    if (coords != null) {
-      await saveSettings(
-        settings.copyWith(latitude: coords['lat'], longitude: coords['lng']),
-      );
-    }
-    final updatedSettings = coords != null
-        ? settings.copyWith(latitude: coords['lat'], longitude: coords['lng'])
-        : settings;
+    final updatedSettings = settings;
 
     List<MonthlyPrayerDay> monthly = await _loadMonthlyFallback(updatedSettings);
     var prayerData = PrayerData(
@@ -268,11 +348,12 @@ class PrayerService {
     PrayerSettings settings,
   ) async {
     final timestamp = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    final methodSettingsQuery = _methodSettingsQuery(settings);
     final timingUrl = Uri.parse(
-      '$_baseUrl/timings/$timestamp?latitude=$latitude&longitude=$longitude&method=${settings.method}&school=${settings.school}',
+      '$_baseUrl/timings/$timestamp?latitude=$latitude&longitude=$longitude&method=${settings.method}&school=${settings.school}$methodSettingsQuery',
     );
     final calendarUrl = Uri.parse(
-      '$_baseUrl/calendar?latitude=$latitude&longitude=$longitude&method=${settings.method}&school=${settings.school}&month=${DateTime.now().month}&year=${DateTime.now().year}',
+      '$_baseUrl/calendar?latitude=$latitude&longitude=$longitude&method=${settings.method}&school=${settings.school}$methodSettingsQuery&month=${DateTime.now().month}&year=${DateTime.now().year}',
     );
 
     final timingResponse = await http.get(timingUrl);
@@ -344,23 +425,32 @@ class PrayerService {
     final locationLabel =
         data?.locationLabel ?? '${resolved.city}, ${resolved.country}';
     final timezone = data?.timezone ?? 'Local';
+    final now = DateTime.now();
+    final horizon = now.add(const Duration(days: _yearlyCachePrefetchDays));
+    final years = <int>{now.year, horizon.year};
     if (resolved.latitude != null && resolved.longitude != null) {
-      await _refreshYearlyCacheForCoords(
-        latitude: resolved.latitude!,
-        longitude: resolved.longitude!,
+      for (final year in years) {
+        await _refreshYearlyCacheForCoords(
+          latitude: resolved.latitude!,
+          longitude: resolved.longitude!,
+          settings: resolved,
+          locationLabel: locationLabel,
+          timezone: timezone,
+          year: year,
+        );
+      }
+      return;
+    }
+    for (final year in years) {
+      await _refreshYearlyCacheForCity(
+        city: resolved.city,
+        country: resolved.country,
         settings: resolved,
         locationLabel: locationLabel,
         timezone: timezone,
+        year: year,
       );
-      return;
     }
-    await _refreshYearlyCacheForCity(
-      city: resolved.city,
-      country: resolved.country,
-      settings: resolved,
-      locationLabel: locationLabel,
-      timezone: timezone,
-    );
   }
 
   Map<String, DateTime> _parseTimes(
@@ -383,6 +473,73 @@ class PrayerService {
       'Maghrib': parse(timings['Maghrib']?.toString() ?? '00:00'),
       'Isha': parse(timings['Isha']?.toString() ?? '00:00'),
     };
+  }
+
+  Map<String, DateTime>? _timesFromMonthlyCache(
+    List<MonthlyPrayerDay> monthly,
+    DateTime date,
+  ) {
+    if (monthly.isEmpty) return null;
+    final targetMonth = _monthShortEnglishFromNumber(date.month).toLowerCase();
+    MonthlyPrayerDay? dayEntry;
+    for (final entry in monthly) {
+      final parts = entry.dateLabel.trim().split(RegExp(r'\\s+'));
+      if (parts.length < 2) continue;
+      final day = int.tryParse(parts[0]) ?? -1;
+      final month = parts[1].toLowerCase();
+      if (day == date.day && month == targetMonth) {
+        dayEntry = entry;
+        break;
+      }
+    }
+    if (dayEntry == null) return null;
+    final result = <String, DateTime>{};
+    for (final item in dayEntry.times.entries) {
+      final parsed = _parseMonthlyClock(item.value, date);
+      if (parsed != null) {
+        result[item.key] = parsed;
+      }
+    }
+    return result.isEmpty ? null : result;
+  }
+
+  String _monthShortEnglishFromNumber(int month) {
+    const months = <String>[
+      '',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    if (month < 1 || month > 12) return '';
+    return months[month];
+  }
+
+  DateTime? _parseMonthlyClock(String value, DateTime date) {
+    final raw = value
+        .replaceAll('\\u202f', ' ')
+        .replaceAll('\\u00a0', ' ')
+        .trim();
+    if (raw.isEmpty || raw == '--') return null;
+    final match = RegExp(r'(\\d{1,2})\\s*:\\s*(\\d{1,2})').firstMatch(raw);
+    if (match == null) return null;
+    var hour = int.tryParse(match.group(1) ?? '') ?? 0;
+    final minute = int.tryParse(match.group(2) ?? '') ?? 0;
+    final upper = raw.toUpperCase();
+    final hasPm = upper.contains('PM');
+    final hasAm = upper.contains('AM');
+    if (hasPm && hour < 12) hour += 12;
+    if (hasAm && hour == 12) hour = 0;
+    if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+    return DateTime(date.year, date.month, date.day, hour, minute);
   }
 
   List<MonthlyPrayerDay> _parseMonthly(List<dynamic> days) {
@@ -453,10 +610,15 @@ class PrayerService {
     required String country,
     required int method,
     required int school,
+    String? methodSettings,
   }) {
     final cityKey = city.trim().toLowerCase();
     final countryKey = country.trim().toLowerCase();
-    return 'city:$cityKey|country:$countryKey|method:$method|school:$school';
+    final suffix = _methodSettingsSignatureSuffix(
+      method: method,
+      methodSettings: methodSettings,
+    );
+    return 'city:$cityKey|country:$countryKey|method:$method|school:$school$suffix';
   }
 
   String _buildCoordsSignature({
@@ -464,10 +626,15 @@ class PrayerService {
     required double longitude,
     required int method,
     required int school,
+    String? methodSettings,
   }) {
     final latKey = latitude.toStringAsFixed(4);
     final lngKey = longitude.toStringAsFixed(4);
-    return 'coords:$latKey,$lngKey|method:$method|school:$school';
+    final suffix = _methodSettingsSignatureSuffix(
+      method: method,
+      methodSettings: methodSettings,
+    );
+    return 'coords:$latKey,$lngKey|method:$method|school:$school$suffix';
   }
 
   String _buildPrimarySignature(PrayerSettings settings) {
@@ -479,6 +646,7 @@ class PrayerService {
         longitude: lng,
         method: settings.method,
         school: settings.school,
+        methodSettings: settings.methodSettings,
       );
     }
     return _buildCitySignature(
@@ -486,6 +654,7 @@ class PrayerService {
       country: settings.country,
       method: settings.method,
       school: settings.school,
+      methodSettings: settings.methodSettings,
     );
   }
 
@@ -495,7 +664,46 @@ class PrayerService {
       country: settings.country,
       method: settings.method,
       school: settings.school,
+      methodSettings: settings.methodSettings,
     );
+  }
+
+  String? _normalizeMethodSettings(String? raw) {
+    if (raw == null) return null;
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return null;
+    final parts = trimmed.split(',');
+    return parts.map((part) {
+      final value = part.trim();
+      return value.isEmpty ? 'null' : value;
+    }).join(',');
+  }
+
+  String? _resolveMethodSettings(PrayerSettings settings) {
+    if (settings.method != customMethodId) return null;
+    return _normalizeMethodSettings(settings.methodSettings);
+  }
+
+  String _methodSettingsQuery(PrayerSettings settings) {
+    final resolved = _resolveMethodSettings(settings);
+    if (resolved == null) return '';
+    return '&methodSettings=${Uri.encodeQueryComponent(resolved)}';
+  }
+
+  String _methodSettingsSignatureSuffix({
+    required int method,
+    String? methodSettings,
+  }) {
+    if (method != customMethodId) return '';
+    final resolved = _normalizeMethodSettings(methodSettings);
+    if (resolved == null) return '';
+    return '|methodSettings:$resolved';
+  }
+
+  bool _isBogusCoords(double? latitude, double? longitude) {
+    if (latitude == null || longitude == null) return false;
+    return (latitude - _bogusLat).abs() < 0.0001 &&
+        (longitude - _bogusLng).abs() < 0.0001;
   }
 
   bool _signaturesMatch({
@@ -689,8 +897,9 @@ class PrayerService {
     required PrayerSettings settings,
     required String locationLabel,
     required String timezone,
+    int? year,
   }) async {
-    final year = DateTime.now().year;
+    final cacheYear = year ?? DateTime.now().year;
     final prefs = await SharedPreferences.getInstance();
     final currentPrimary = _buildPrimarySignature(settings);
     final currentFallback = _buildCitySignature(
@@ -698,11 +907,12 @@ class PrayerService {
       country: country,
       method: settings.method,
       school: settings.school,
+      methodSettings: settings.methodSettings,
     );
 
     final cached = await _loadYearlyPayloadIfMatch(
       prefs: prefs,
-      year: year,
+      year: cacheYear,
       currentPrimary: currentPrimary,
       currentFallback: currentFallback,
     );
@@ -725,7 +935,7 @@ class PrayerService {
           continue;
         }
         final calendarUrl = Uri.parse(
-          '$_baseUrl/calendarByCity?city=$encodedCity&country=$encodedCountry&method=${settings.method}&school=${settings.school}&month=$month&year=$year',
+          '$_baseUrl/calendarByCity?city=$encodedCity&country=$encodedCountry&method=${settings.method}&school=${settings.school}${_methodSettingsQuery(settings)}&month=$month&year=$cacheYear',
         );
         final response = await http.get(calendarUrl);
         if (response.statusCode != 200) {
@@ -734,11 +944,11 @@ class PrayerService {
         final payload = jsonDecode(response.body) as Map<String, dynamic>;
         final data = payload['data'] as List<dynamic>;
         months['$month'] = data
-            .map((entry) => _simplifyCalendarEntry(entry, month, year))
+            .map((entry) => _simplifyCalendarEntry(entry, month, cacheYear))
             .toList();
         await _persistYearlyCache(
           prefs: prefs,
-          year: year,
+          year: cacheYear,
           signature: currentPrimary,
           fallbackSignature: currentFallback,
           locationLabel: locationLabel,
@@ -757,15 +967,16 @@ class PrayerService {
     required PrayerSettings settings,
     required String locationLabel,
     required String timezone,
+    int? year,
   }) async {
-    final year = DateTime.now().year;
+    final cacheYear = year ?? DateTime.now().year;
     final prefs = await SharedPreferences.getInstance();
     final currentPrimary = _buildPrimarySignature(settings);
     final currentFallback = _buildFallbackSignature(settings);
 
     final cached = await _loadYearlyPayloadIfMatch(
       prefs: prefs,
-      year: year,
+      year: cacheYear,
       currentPrimary: currentPrimary,
       currentFallback: currentFallback,
     );
@@ -786,7 +997,7 @@ class PrayerService {
           continue;
         }
         final calendarUrl = Uri.parse(
-          '$_baseUrl/calendar?latitude=$latitude&longitude=$longitude&method=${settings.method}&school=${settings.school}&month=$month&year=$year',
+          '$_baseUrl/calendar?latitude=$latitude&longitude=$longitude&method=${settings.method}&school=${settings.school}${_methodSettingsQuery(settings)}&month=$month&year=$cacheYear',
         );
         final response = await http.get(calendarUrl);
         if (response.statusCode != 200) {
@@ -795,11 +1006,11 @@ class PrayerService {
         final payload = jsonDecode(response.body) as Map<String, dynamic>;
         final data = payload['data'] as List<dynamic>;
         months['$month'] = data
-            .map((entry) => _simplifyCalendarEntry(entry, month, year))
+            .map((entry) => _simplifyCalendarEntry(entry, month, cacheYear))
             .toList();
         await _persistYearlyCache(
           prefs: prefs,
-          year: year,
+          year: cacheYear,
           signature: currentPrimary,
           fallbackSignature: currentFallback,
           locationLabel: locationLabel,

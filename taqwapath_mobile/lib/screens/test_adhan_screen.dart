@@ -20,6 +20,7 @@ class _TestAdhanScreenState extends State<TestAdhanScreen> {
   DateTime? _targetTime;
   bool _running = false;
   String? _statusMessage;
+  _TestAdhanMode _mode = _TestAdhanMode.soundOnly;
 
   @override
   void dispose() {
@@ -31,18 +32,16 @@ class _TestAdhanScreenState extends State<TestAdhanScreen> {
     setState(() {
       _statusMessage = null;
     });
+    final vibrateOnly = _mode == _TestAdhanMode.vibrateOnly;
+    final vibrateWithSound = _mode == _TestAdhanMode.vibrateAndSound;
     try {
       await NotificationService.scheduleTestAdhanNotification(
         delay: _testDuration,
-      );
-      final pending = await NotificationService.pendingNotificationRequests();
-      final scheduled = pending.any(
-        (request) =>
-            request.id == NotificationService.testAdhanNotificationId,
+        vibrateOnly: vibrateOnly,
+        vibrateWithSound: vibrateWithSound,
       );
       setState(() {
-        _statusMessage =
-            scheduled ? 'Test notification scheduled.' : 'Test schedule failed.';
+        _statusMessage = 'Test scheduled.';
       });
     } catch (error) {
       setState(() {
@@ -116,6 +115,8 @@ class _TestAdhanScreenState extends State<TestAdhanScreen> {
                   style: TextStyle(fontSize: 12),
                 ),
                 const SizedBox(height: 16),
+                _buildModeSelector(),
+                const SizedBox(height: 16),
                 Row(
                   children: [
                     Expanded(
@@ -177,4 +178,51 @@ class _TestAdhanScreenState extends State<TestAdhanScreen> {
       child: child,
     );
   }
+
+  Widget _buildModeSelector() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Test mode',
+          style: TextStyle(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(height: 8),
+        _buildModeTile(
+          label: 'Sound only',
+          value: _TestAdhanMode.soundOnly,
+        ),
+        _buildModeTile(
+          label: 'Vibrate only',
+          value: _TestAdhanMode.vibrateOnly,
+        ),
+        _buildModeTile(
+          label: 'Vibrate + sound',
+          value: _TestAdhanMode.vibrateAndSound,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildModeTile({
+    required String label,
+    required _TestAdhanMode value,
+  }) {
+    return RadioListTile<_TestAdhanMode>(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      title: Text(label),
+      value: value,
+      groupValue: _mode,
+      activeColor: AppColors.teal,
+      onChanged: (value) {
+        if (value == null || _running) return;
+        setState(() {
+          _mode = value;
+        });
+      },
+    );
+  }
 }
+
+enum _TestAdhanMode { soundOnly, vibrateOnly, vibrateAndSound }

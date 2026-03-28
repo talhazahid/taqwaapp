@@ -1,6 +1,8 @@
 ﻿import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:shared_preferences/shared_preferences.dart';
 
 class HadithItem {
   const HadithItem({
@@ -93,11 +95,89 @@ class HadithSearchResult {
 }
 
 class HadithService {
+  static const String _prefLastHadithIndex = 'taqwa.hadith.last_index';
+  static const String _prefLastHadithKey = 'taqwa.hadith.last_key';
   static final Map<String, List<HadithChapter>> _chapterCache = {};
   static final Map<String, List<HadithEntry>> _hadithCache = {};
   static final Map<String, List<_HadithSearchIndex>> _searchIndexCache = {};
+  static HadithItem? _cachedDailyHadith;
 
   Future<HadithItem?> loadDailyHadith() async {
+    if (_cachedDailyHadith != null) return _cachedDailyHadith;
+    final random = await _loadRandomHadithFromCollections();
+    final fallback = random ?? await _loadLegacyDailyHadith();
+    if (fallback != null) {
+      _cachedDailyHadith = fallback;
+    }
+    return fallback;
+  }
+
+  Future<HadithItem?> _loadRandomHadithFromCollections() async {
+    try {
+      final collections = await loadCollections();
+      if (collections.isEmpty) return null;
+      final nonEmpty = collections.where((collection) => collection.count > 0).toList();
+      final pool = nonEmpty.isNotEmpty ? nonEmpty : collections;
+      final random = Random();
+      final prefs = await SharedPreferences.getInstance();
+      final lastKey = prefs.getString(_prefLastHadithKey);
+      final shuffled = List<HadithCollection>.from(pool)..shuffle(random);
+
+      for (final collection in shuffled) {
+        final hadiths = await loadHadiths(collection.slug);
+        if (hadiths.isEmpty) continue;
+        final entry = _pickRandomEntry(hadiths, random, lastKey, collection.slug);
+        if (entry == null) continue;
+        final key = '${collection.slug}:${entry.number}';
+        await prefs.setString(_prefLastHadithKey, key);
+        return _toHadithItem(entry, collection);
+      }
+    } catch (_) {
+      return null;
+    }
+    return null;
+  }
+
+  HadithEntry? _pickRandomEntry(
+    List<HadithEntry> hadiths,
+    Random random,
+    String? lastKey,
+    String collectionSlug,
+  ) {
+    if (hadiths.isEmpty) return null;
+    if (hadiths.length == 1) return hadiths.first;
+    final attempts = hadiths.length < 6 ? hadiths.length : 6;
+    for (var i = 0; i < attempts; i++) {
+      final candidate = hadiths[random.nextInt(hadiths.length)];
+      final key = '${collectionSlug}:${candidate.number}';
+      if (key != lastKey) return candidate;
+    }
+    if (lastKey != null) {
+      for (final entry in hadiths) {
+        final key = '${collectionSlug}:${entry.number}';
+        if (key != lastKey) return entry;
+      }
+    }
+    return hadiths[random.nextInt(hadiths.length)];
+  }
+
+  HadithItem _toHadithItem(HadithEntry entry, HadithCollection collection) {
+    final baseReference = entry.reference.trim();
+    final fallback = 'Hadith ${entry.number}';
+    var reference = baseReference.isEmpty ? fallback : baseReference;
+    if (collection.title.isNotEmpty &&
+        !reference.toLowerCase().contains(collection.title.toLowerCase())) {
+      reference = '${collection.title} · $reference';
+    }
+    return HadithItem(
+      text: entry.text,
+      arabic: entry.arabic,
+      narrator: entry.narrator,
+      reference: reference,
+    );
+  }
+
+  Future<HadithItem?> _loadLegacyDailyHadith() async {
     try {
       final raw = await rootBundle.loadString('assets/data/daily.json');
       final payload = jsonDecode(raw) as Map<String, dynamic>;
@@ -109,7 +189,15 @@ class HadithService {
         return length >= 140 && length <= 220;
       }).toList();
       final pool = medium.isNotEmpty ? medium : filtered;
-      final index = _dayOfYear() % pool.length;
+      if (pool.isEmpty) return null;
+      final prefs = await SharedPreferences.getInstance();
+      final lastIndex = prefs.getInt(_prefLastHadithIndex) ?? -1;
+      final random = Random();
+      var index = random.nextInt(pool.length);
+      if (pool.length > 1 && index == lastIndex) {
+        index = (index + 1 + random.nextInt(pool.length - 1)) % pool.length;
+      }
+      await prefs.setInt(_prefLastHadithIndex, index);
       return pool[index];
     } catch (_) {
       return null;
@@ -302,11 +390,6 @@ class HadithService {
     return value.toString();
   }
 
-  int _dayOfYear() {
-    final now = DateTime.now();
-    final start = DateTime(now.year, 0, 0);
-    return now.difference(start).inDays;
-  }
 
   String _buildSearchKey(HadithEntry entry) {
     final combined = [

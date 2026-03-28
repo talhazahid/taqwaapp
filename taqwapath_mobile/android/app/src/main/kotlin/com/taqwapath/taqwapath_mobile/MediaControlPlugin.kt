@@ -7,7 +7,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.core.app.NotificationCompat
+import android.support.v4.media.MediaMetadataCompat
+import android.support.v4.media.session.MediaSessionCompat
+import android.support.v4.media.session.PlaybackStateCompat
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -20,6 +25,8 @@ class MediaControlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private var currentReciterName: String? = null
     private var currentSurahNumber: Int? = null
     private var isPlaying = false
+    private var mediaSession: MediaSessionCompat? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     companion object {
         private const val CHANNEL = "com.taqwapath/media_control"
@@ -30,31 +37,34 @@ class MediaControlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         private var staticChannel: MethodChannel? = null
         private var staticInstance: MediaControlPlugin? = null
 
+        fun isCurrentlyPlaying(): Boolean {
+            return staticInstance?.isPlaying ?: false
+        }
+
         fun handleMediaAction(action: String) {
-            staticChannel?.let { channel ->
+            val channel = staticChannel ?: return
+            val instance = staticInstance ?: return
+            instance.runOnMain {
                 when (action) {
                     "play" -> {
-                        staticInstance?.isPlaying = true
-                        staticInstance?.updateNotification()
+                        instance.isPlaying = true
+                        instance.updateNotification()
                         channel.invokeMethod("onPlay", null)
                     }
                     "pause" -> {
-                        staticInstance?.isPlaying = false
-                        staticInstance?.updateNotification()
+                        instance.isPlaying = false
+                        instance.updateNotification()
                         channel.invokeMethod("onPause", null)
                     }
-                    "next" -> {
-                        channel.invokeMethod("onNext", null)
-                    }
-                    "previous" -> {
-                        channel.invokeMethod("onPrevious", null)
-                    }
+                    "next" -> channel.invokeMethod("onNext", null)
+                    "previous" -> channel.invokeMethod("onPrevious", null)
                     "stop", "delete" -> {
-                        staticInstance?.isPlaying = false
-                        staticInstance?.notificationManager?.cancel(NOTIFICATION_ID)
-                        staticInstance?.currentSurahName = null
-                        staticInstance?.currentReciterName = null
-                        staticInstance?.currentSurahNumber = null
+                        instance.isPlaying = false
+                        instance.currentSurahName = null
+                        instance.currentReciterName = null
+                        instance.currentSurahNumber = null
+                        instance.updateMediaSessionState()
+                        instance.notificationManager?.cancel(NOTIFICATION_ID)
                         channel.invokeMethod("onStop", null)
                     }
                 }
@@ -72,11 +82,14 @@ class MediaControlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         staticInstance = this
 
         initializeNotificationChannel()
+        initializeMediaSession()
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         // Clear notification when plugin is destroyed
         notificationManager?.cancel(NOTIFICATION_ID)
+        mediaSession?.release()
+        mediaSession = null
         channel.setMethodCallHandler(null)
         staticChannel = null
         staticInstance = null
@@ -100,13 +113,135 @@ class MediaControlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         }
     }
 
+    private fun initializeMediaSession() {
+        if (mediaSession != null) return
+
+        val intent =
+            context.packageManager.getLaunchIntentForPackage(context.packageName)
+                ?: Intent(context, MainActivity::class.java)
+        val sessionActivity = PendingIntent.getActivity(
+            context,
+            0,
+            intent,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
+        )
+
+        mediaSession = MediaSessionCompat(context, "TaqwaPathMediaSession").apply {
+            setFlags(
+                MediaSessionCompat.FLAG_HANDLES_MEDIA_BUTTONS or
+                    MediaSessionCompat.FLAG_HANDLES_TRANSPORT_CONTROLS
+            )
+            setSessionActivity(sessionActivity)
+            setCallback(object : MediaSessionCompat.Callback() {
+                override fun onPlay() {
+                    handleMediaAction("play")
+                }
+
+                override fun onPause() {
+                    handleMediaAction("pause")
+                }
+
+                override fun onSkipToNext() {
+                    handleMediaAction("next")
+                }
+
+                override fun onSkipToPrevious() {
+                    handleMediaAction("previous")
+                }
+
+                override fun onStop() {
+                    handleMediaAction("stop")
+                }
+
+                override fun onSeekTo(pos: Long) {
+                    val channel = staticChannel ?: return
+                    val safePos = pos.coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    runOnMain {
+                        channel.invokeMethod("onSeek", mapOf("position" to safePos))
+                    }
+                }
+            })
+
+            // Activate only once we have content to play.
+            isActive = false
+        }
+
+        updateMediaSessionState()
+    }
+
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            mainHandler.post { block() }
+        }
+    }
+
     private fun updateNotification() {
+        updateMediaSessionState()
         val notification = createMediaNotification()
         notificationManager?.notify(NOTIFICATION_ID, notification)
     }
 
+    private fun updateMediaSessionState() {
+        val session = mediaSession ?: return
+
+        val hasItem = !currentSurahName.isNullOrEmpty()
+        session.isActive = hasItem
+
+        if (!hasItem) {
+            session.setMetadata(null)
+            session.setPlaybackState(
+                PlaybackStateCompat.Builder()
+                    .setActions(0L)
+                    .setState(
+                        PlaybackStateCompat.STATE_STOPPED,
+                        PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN,
+                        0.0f
+                    )
+                    .build()
+            )
+            return
+        }
+
+        val metadata = MediaMetadataCompat.Builder()
+            .putString(MediaMetadataCompat.METADATA_KEY_TITLE, currentSurahName)
+            .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, currentReciterName ?: "Reciter")
+            .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, "Holy Quran")
+            .putLong(
+                MediaMetadataCompat.METADATA_KEY_TRACK_NUMBER,
+                (currentSurahNumber ?: 0).toLong()
+            )
+            .build()
+        session.setMetadata(metadata)
+
+        val actions =
+            PlaybackStateCompat.ACTION_PLAY or
+                PlaybackStateCompat.ACTION_PAUSE or
+                PlaybackStateCompat.ACTION_PLAY_PAUSE or
+                PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+                PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+                PlaybackStateCompat.ACTION_STOP or
+                PlaybackStateCompat.ACTION_SEEK_TO
+
+        val state = if (isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
+        val speed = if (isPlaying) 1.0f else 0.0f
+        session.setPlaybackState(
+            PlaybackStateCompat.Builder()
+                .setActions(actions)
+                .setState(
+                    state,
+                    PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN,
+                    speed
+                )
+                .build()
+        )
+    }
+
     private fun createMediaNotification(): Notification {
-        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+        val intent =
+            context.packageManager.getLaunchIntentForPackage(context.packageName)
+                ?: Intent(context, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
             context, 0, intent, 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
@@ -130,17 +265,21 @@ class MediaControlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_TRANSPORT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOnlyAlertOnce(true)
 
         // Add media style - order: Previous, Play/Pause, Next, Close
+        val style = androidx.media.app.NotificationCompat.MediaStyle()
+            .setShowActionsInCompactView(0, 1, 3)
+        mediaSession?.sessionToken?.let { token ->
+            style.setMediaSession(token)
+        }
+
         if (isPlaying) {
             builder.addAction(R.drawable.ic_media_previous_better, "Previous", createPendingIntent("previous"))
             builder.addAction(playPauseAction)
             builder.addAction(R.drawable.ic_media_next_better, "Next", createPendingIntent("next"))
             builder.addAction(R.drawable.ic_media_stop_better, "Close", createPendingIntent("stop"))
-            builder.setStyle(
-                androidx.media.app.NotificationCompat.MediaStyle()
-                    .setShowActionsInCompactView(0, 1, 3)
-            )
+            builder.setStyle(style)
         } else {
             // When not playing, show Play button
             val playAction = NotificationCompat.Action.Builder(
@@ -152,10 +291,7 @@ class MediaControlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             builder.addAction(playAction)
             builder.addAction(R.drawable.ic_media_next_better, "Next", createPendingIntent("next"))
             builder.addAction(R.drawable.ic_media_stop_better, "Close", createPendingIntent("stop"))
-            builder.setStyle(
-                androidx.media.app.NotificationCompat.MediaStyle()
-                    .setShowActionsInCompactView(0, 1, 3)
-            )
+            builder.setStyle(style)
         }
 
         return builder.build()
@@ -250,6 +386,7 @@ class MediaControlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 currentReciterName = null
                 currentSurahNumber = null
                 isPlaying = false
+                updateMediaSessionState()
                 result.success(null)
             }
             "nextTrack" -> {
@@ -263,6 +400,27 @@ class MediaControlPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             "seek" -> {
                 val position = call.argument<Int>("position")
                 if (position != null) {
+                    val session = mediaSession
+                    if (session != null) {
+                        // Update playback state position best-effort for car/head unit UIs.
+                        val actions =
+                            PlaybackStateCompat.ACTION_PLAY or
+                                PlaybackStateCompat.ACTION_PAUSE or
+                                PlaybackStateCompat.ACTION_PLAY_PAUSE or
+                                PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
+                                PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
+                                PlaybackStateCompat.ACTION_STOP or
+                                PlaybackStateCompat.ACTION_SEEK_TO
+                        val state =
+                            if (isPlaying) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
+                        val speed = if (isPlaying) 1.0f else 0.0f
+                        session.setPlaybackState(
+                            PlaybackStateCompat.Builder()
+                                .setActions(actions)
+                                .setState(state, position.toLong(), speed)
+                                .build()
+                        )
+                    }
                     result.success(null)
                 } else {
                     result.error("INVALID_ARGS", "Missing position argument", null)

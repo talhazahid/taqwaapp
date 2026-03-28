@@ -43,7 +43,7 @@
         android:textSize="11sp"
         android:layout_marginTop="8dp" />
 
-    <TextView
+    <Chronometer
         android:id="@+id/widget_countdown_value"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -52,12 +52,13 @@
         android:textSize="24sp"
         android:textStyle="bold" />
 
-    <View
+    <ImageView
         android:layout_width="match_parent"
         android:layout_height="1dp"
         android:layout_marginTop="12dp"
         android:layout_marginBottom="8dp"
-        android:background="#E7DCC6" />
+        android:background="#E7DCC6"
+        android:contentDescription="@null" />
 
     <TextView
         android:id="@+id/widget_gregorian"

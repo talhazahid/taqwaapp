@@ -2,8 +2,12 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../theme/app_theme.dart';
+import '../services/prayer_service.dart';
 
 class CalendarScreen extends StatefulWidget {
   const CalendarScreen({super.key});
@@ -13,8 +17,14 @@ class CalendarScreen extends StatefulWidget {
 }
 
 class _CalendarScreenState extends State<CalendarScreen> {
+  static const _calendarCachePrefix = 'taqwa.calendar.cache.v1';
+  static const _calendarUpdatedPrefix = 'taqwa.calendar.updated.v1';
+  static const _calendarSource = 'https://api.aladhan.com/v1';
+
   Map<String, dynamic>? _calendarData;
   int _month = DateTime.now().month;
+  bool _refreshing = false;
+  final PrayerService _prayerService = PrayerService();
 
   @override
   void initState() {
@@ -28,6 +38,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     setState(() {
       _calendarData = payload['months'] as Map<String, dynamic>;
     });
+    await _refreshMonthIfNeeded(month: _month);
   }
 
   @override
@@ -78,17 +89,21 @@ class _CalendarScreenState extends State<CalendarScreen> {
       'November',
       'December',
     ];
+    final currentYear = DateTime.now().year;
 
     return Row(
       children: [
         IconButton(
           icon: const Icon(Icons.chevron_left),
-          onPressed: _goPreviousMonth,
+          onPressed: () {
+            _goPreviousMonth();
+            _refreshMonthIfNeeded(month: _month);
+          },
         ),
         Expanded(
           child: Center(
             child: Text(
-              '${monthNames[_month - 1]} 2026',
+              '${monthNames[_month - 1]} $currentYear',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                     fontSize: 18,
                     fontWeight: FontWeight.w600,
@@ -99,8 +114,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
         ),
         IconButton(
           icon: const Icon(Icons.chevron_right),
-          onPressed: _goNextMonth,
+          onPressed: () {
+            _goNextMonth();
+            _refreshMonthIfNeeded(month: _month);
+          },
         ),
+        if (_refreshing)
+          const Padding(
+            padding: EdgeInsets.only(left: 6),
+            child: SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+          ),
       ],
     );
   }
@@ -108,6 +131,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
   Widget _buildCalendarGrid(BuildContext context, Map<String, dynamic> data) {
     final monthData = (data[_month.toString()] as List<dynamic>?) ?? [];
     final today = DateTime.now();
+    final currentYear = DateTime.now().year;
 
     final cells = <Widget>[];
     for (final entry in monthData) {
@@ -121,7 +145,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       final holidays = _filteredHolidays(hijri['holidays'] as List<dynamic>?);
       final holiday = holidays.firstOrNull ?? '';
 
-      final isToday = today.year == 2026 && today.month == _month && today.day == day;
+      final isToday = today.year == currentYear && today.month == _month && today.day == day;
 
       cells.add(
         _buildDayCell(
@@ -228,12 +252,27 @@ class _CalendarScreenState extends State<CalendarScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            day.toString(),
-            style: TextStyle(
-              fontWeight: FontWeight.w700,
-              color: isToday ? AppColors.teal : AppColors.ink,
-            ),
+          Row(
+            children: [
+              Text(
+                day.toString(),
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: isToday ? AppColors.teal : AppColors.ink,
+                ),
+              ),
+              if (isToday) ...[
+                const SizedBox(width: 6),
+                Text(
+                  'Today',
+                  style: TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.tealDark,
+                  ),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: 4),
           Text(
@@ -292,6 +331,116 @@ class _CalendarScreenState extends State<CalendarScreen> {
     setState(() {
       _month = _month == 1 ? 12 : _month - 1;
     });
+  }
+
+  Future<void> _refreshMonthIfNeeded({required int month, bool force = false}) async {
+    final year = DateTime.now().year;
+    final today = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    final prefs = await SharedPreferences.getInstance();
+    final cacheKey = '$_calendarCachePrefix.$year.$month';
+    final updatedKey = '$_calendarUpdatedPrefix.$year.$month';
+    final lastUpdated = prefs.getString(updatedKey);
+    final cachedRaw = prefs.getString(cacheKey);
+
+    if (!force && lastUpdated == today && cachedRaw != null) {
+      final cached = jsonDecode(cachedRaw) as List<dynamic>;
+      _applyMonthOverride(month, cached);
+      return;
+    }
+
+    setState(() {
+      _refreshing = true;
+    });
+
+    try {
+      final fresh = await _fetchCalendarMonth(month: month, year: year);
+      if (!mounted || fresh == null || fresh.isEmpty) return;
+      await prefs.setString(cacheKey, jsonEncode(fresh));
+      await prefs.setString(updatedKey, today);
+      _applyMonthOverride(month, fresh);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _refreshing = false;
+        });
+      }
+    }
+  }
+
+  void _applyMonthOverride(int month, List<dynamic> entries) {
+    final normalized = _normalizeMonth(entries);
+    setState(() {
+      _calendarData = {
+        ...?_calendarData,
+        '$month': normalized,
+      };
+    });
+  }
+
+  Future<List<dynamic>?> _fetchCalendarMonth({
+    required int month,
+    required int year,
+  }) async {
+    try {
+      final settings = await _prayerService.loadSettings();
+      final methodSettingsQuery = _methodSettingsQuery(
+        method: settings.method,
+        methodSettings: settings.methodSettings,
+      );
+      final uri = settings.latitude != null && settings.longitude != null
+          ? Uri.parse(
+              '$_calendarSource/calendar?latitude=${settings.latitude}&longitude=${settings.longitude}&method=${settings.method}&school=${settings.school}$methodSettingsQuery&month=$month&year=$year',
+            )
+          : Uri.parse(
+              '$_calendarSource/calendarByCity?city=${Uri.encodeComponent(settings.city)}&country=${Uri.encodeComponent(settings.country)}&method=${settings.method}&school=${settings.school}$methodSettingsQuery&month=$month&year=$year',
+            );
+      final response = await http.get(uri).timeout(const Duration(seconds: 6));
+      if (response.statusCode != 200) return null;
+      final payload = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = payload['data'];
+      if (data is List) return data;
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _methodSettingsQuery({
+    required int method,
+    String? methodSettings,
+  }) {
+    if (method != PrayerService.customMethodId) return '';
+    final trimmed = methodSettings?.trim();
+    if (trimmed == null || trimmed.isEmpty) return '';
+    final parts = trimmed.split(',');
+    final normalized = parts.map((part) {
+      final value = part.trim();
+      return value.isEmpty ? 'null' : value;
+    }).join(',');
+    return '&methodSettings=${Uri.encodeQueryComponent(normalized)}';
+  }
+
+  List<Map<String, dynamic>> _normalizeMonth(List<dynamic> raw) {
+    return raw.map((entry) {
+      final map = entry as Map<String, dynamic>;
+      final date = map['date'] as Map<String, dynamic>? ?? {};
+      final gregorian = date['gregorian'] as Map<String, dynamic>? ?? {};
+      final hijri = date['hijri'] as Map<String, dynamic>? ?? {};
+      final hijriMonth = hijri['month'] as Map<String, dynamic>? ?? {};
+      return {
+        'gregorian': {
+          'day': gregorian['day']?.toString() ?? '',
+        },
+        'hijri': {
+          'day': hijri['day']?.toString() ?? '',
+          'month': {
+            'en': hijriMonth['en']?.toString() ?? '',
+          },
+          'year': hijri['year']?.toString() ?? '',
+          'holidays': (hijri['holidays'] as List<dynamic>?) ?? const [],
+        },
+      };
+    }).toList();
   }
 }
 

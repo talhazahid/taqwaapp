@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="splash_background">#F5F6F3</color>
+    <!-- Matches C:\Users\talha\Downloads\taqwa\UI Logo.png background -->
+    <color name="ic_launcher_background">#071A22</color>
 </resources>

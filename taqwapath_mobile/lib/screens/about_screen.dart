@@ -8,9 +8,7 @@ class AboutScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('About TaqwaPath'),
-      ),
+      appBar: AppBar(title: const Text('About TaqwaPath')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -21,13 +19,13 @@ class AboutScreen extends StatelessWidget {
                 Text(
                   'A companion for daily worship',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
                   'TaqwaPath brings prayer timings, hadith, and Quran listening into one simple, calm experience. '
-                  'Our goal is to help you stay connected to your faith with tools that are fast, respectful, and easy to use.',
+                  'Our goal is to help you stay connected to deen with tools that are fast, respectful, and easy to use.',
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
               ],
@@ -41,11 +39,13 @@ class AboutScreen extends StatelessWidget {
                 Text(
                   'What you can do',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 8),
-                _bullet('Track prayer times with notifications and offline support.'),
+                _bullet(
+                  'Track prayer times with notifications and offline support.',
+                ),
                 _bullet('Browse hadith collections and share with friends.'),
                 _bullet('Listen to Quran recitations from trusted reciters.'),
                 _bullet('Access Islamic calendar dates and reminders.'),
@@ -60,8 +60,8 @@ class AboutScreen extends StatelessWidget {
                 Text(
                   'Contact',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 8),
                 Text(
@@ -71,9 +71,9 @@ class AboutScreen extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   'We welcome feedback, ideas, and corrections.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.inkMuted,
-                      ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodySmall?.copyWith(color: AppColors.inkMuted),
                 ),
               ],
             ),

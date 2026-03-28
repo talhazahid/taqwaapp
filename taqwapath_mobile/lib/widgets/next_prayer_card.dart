@@ -44,6 +44,10 @@ class NextPrayerCard extends StatelessWidget {
     final resolvedCountdown =
         countdown ?? resolvedMoment.nextTime.difference(DateTime.now());
     final nextTime = PrayerService.formatTime(resolvedMoment.nextTime);
+    final nextName = PrayerService.displayPrayerName(
+      resolvedMoment.nextName,
+      date: resolvedMoment.nextTime,
+    );
     final countdownText = PrayerService.formatCountdown(resolvedCountdown);
     final progress = _calculateProgress(resolvedMoment);
 
@@ -63,7 +67,7 @@ class NextPrayerCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Next prayer - ${resolvedMoment.nextName}',
+            'Next prayer - $nextName',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   letterSpacing: 1,
                   fontWeight: FontWeight.w600,

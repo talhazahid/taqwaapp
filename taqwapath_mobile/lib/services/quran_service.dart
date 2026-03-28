@@ -33,8 +33,25 @@ class Surah {
 class QuranService {
   static const _recitersUrl = 'https://quranicaudio.com/api/qaris';
   static const _surahsUrl = 'https://quranicaudio.com/api/surahs';
+  static const _vpsAudioBaseUrl = 'https://taqwapath.com/audio/';
+  static const _quranicaudioAudioBaseUrl = 'https://download.quranicaudio.com/quran/';
   static const _prefCachedReciters = 'taqwa.quran.reciters';
   static const _prefCachedSurahs = 'taqwa.quran.surahs';
+
+  static const List<String> _supportedReciterPaths = [
+    // Keep in sync with what's hosted under https://taqwapath.com/audio/.
+    'abdul_basit_murattal/',
+    'mishaari_raashid_al_3afaasee/',
+    'abdulbasit_w_ibrahim_walk_si/',
+    'mishaari_w_ibrahim_walk_si/',
+  ];
+
+  static const Map<String, String> _friendlyReciterNamesByPath = {
+    'abdul_basit_murattal/': 'Abdul Basit',
+    'abdulbasit_w_ibrahim_walk_si/': 'Abdul Basit',
+    'mishaari_raashid_al_3afaasee/': 'Mishary Rashid Alafasy',
+    'mishaari_w_ibrahim_walk_si/': 'Mishary Rashid Alafasy',
+  };
 
   Future<List<Reciter>> fetchReciters() async {
     try {
@@ -52,15 +69,29 @@ class QuranService {
         }
         final path = map['relative_path']?.toString() ?? '';
         if (path.isEmpty) return null;
-        return Reciter(
+        final normalizedPath = path.endsWith('/') ? path : '$path/';
+        if (!_supportedReciterPaths.contains(normalizedPath)) return null;
+        final nameFromApi = _cleanName(map['name']?.toString() ?? 'Reciter');
+        final displayName = _friendlyReciterNamesByPath[normalizedPath] ?? nameFromApi;
+        final reciter = Reciter(
           id: (map['id'] as num?)?.toInt() ?? 0,
-          name: _cleanName(map['name']?.toString() ?? 'Reciter'),
+          name: displayName,
           style: map['style']?.toString() ?? _extractStyle(map['name']?.toString() ?? ''),
-          path: path.endsWith('/') ? path : '$path/',
+          path: normalizedPath,
         );
+        return reciter;
       }).whereType<Reciter>().toList();
 
-      reciters.sort((a, b) => a.name.compareTo(b.name));
+      reciters.sort((a, b) {
+        final ai = _supportedReciterPaths.indexOf(a.path);
+        final bi = _supportedReciterPaths.indexOf(b.path);
+        if (ai != -1 && bi != -1) return ai.compareTo(bi);
+        if (ai != -1) return -1;
+        if (bi != -1) return 1;
+        final byName = a.name.compareTo(b.name);
+        if (byName != 0) return byName;
+        return a.style.compareTo(b.style);
+      });
       await _cacheReciters(reciters);
       return reciters;
     } catch (_) {
@@ -103,9 +134,28 @@ class QuranService {
     }
   }
 
-  String buildAudioUrl(String path, int number) {
+  List<String> buildAudioUrls(String path, int number) {
     final padded = number.toString().padLeft(3, '0');
-    return 'https://download.quranicaudio.com/quran/$path$padded.mp3';
+    final normalizedPath = _normalizeAudioPath(path);
+    final primary = '$_vpsAudioBaseUrl$normalizedPath$padded.mp3';
+    final fallback = '$_quranicaudioAudioBaseUrl$normalizedPath$padded.mp3';
+    return [primary, fallback];
+  }
+
+  String buildAudioUrl(String path, int number) {
+    return buildAudioUrls(path, number).first;
+  }
+
+  String _normalizeAudioPath(String path) {
+    var normalized = path.trim().replaceAll('\\', '/');
+    if (normalized.isEmpty) return '';
+    while (normalized.startsWith('/')) {
+      normalized = normalized.substring(1);
+    }
+    if (!normalized.endsWith('/')) {
+      normalized = '$normalized/';
+    }
+    return normalized;
   }
 
   String _extractStyle(String name) {
@@ -119,8 +169,31 @@ class QuranService {
 
   List<Reciter> _fallbackReciters() {
     return [
-      const Reciter(id: 1, name: 'Mishary Rashid Alafasy', style: 'Murattal', path: 'alafasy/'),
-      const Reciter(id: 2, name: 'Abdul Basit', style: 'Murattal', path: 'abdul_basit/'),
+      // These are the 4 locally hosted sets on the VPS under /audio/{set}/{surah}.mp3
+      const Reciter(
+        id: 1001,
+        name: 'Abdul Basit',
+        style: 'Murattal',
+        path: 'abdul_basit_murattal/',
+      ),
+      const Reciter(
+        id: 1002,
+        name: 'Mishary Rashid Alafasy',
+        style: 'Murattal',
+        path: 'mishaari_raashid_al_3afaasee/',
+      ),
+      const Reciter(
+        id: 1003,
+        name: 'Abdul Basit',
+        style: 'Walk SI',
+        path: 'abdulbasit_w_ibrahim_walk_si/',
+      ),
+      const Reciter(
+        id: 1004,
+        name: 'Mishary Rashid Alafasy',
+        style: 'Walk SI',
+        path: 'mishaari_w_ibrahim_walk_si/',
+      ),
     ];
   }
 
@@ -165,15 +238,31 @@ class QuranService {
       final data = jsonDecode(raw) as List<dynamic>;
       final reciters = data.map((item) {
         final map = item as Map<String, dynamic>;
-        final path = map['path']?.toString() ?? '';
+        final path = _normalizeAudioPath(map['path']?.toString() ?? '');
         if (path.isEmpty) return null;
-        return Reciter(
+        if (!_supportedReciterPaths.contains(path)) return null;
+        final displayName = _friendlyReciterNamesByPath[path] ??
+            map['name']?.toString() ??
+            'Reciter';
+        final reciter = Reciter(
           id: (map['id'] as num?)?.toInt() ?? 0,
-          name: map['name']?.toString() ?? 'Reciter',
+          name: displayName,
           style: map['style']?.toString() ?? 'Murattal',
           path: path,
         );
+        return reciter;
       }).whereType<Reciter>().toList();
+
+      reciters.sort((a, b) {
+        final ai = _supportedReciterPaths.indexOf(a.path);
+        final bi = _supportedReciterPaths.indexOf(b.path);
+        if (ai != -1 && bi != -1) return ai.compareTo(bi);
+        if (ai != -1) return -1;
+        if (bi != -1) return 1;
+        final byName = a.name.compareTo(b.name);
+        if (byName != 0) return byName;
+        return a.style.compareTo(b.style);
+      });
       return reciters.isEmpty ? null : reciters;
     } catch (_) {
       return null;

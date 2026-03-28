@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../services/adhan_player_service.dart';
+import '../services/adhan_alarm_service.dart';
+import '../services/logging_service.dart';
 import '../services/notification_service.dart';
 
 class AdhanScreen extends StatefulWidget {
@@ -13,6 +15,7 @@ class AdhanScreen extends StatefulWidget {
     required this.prayerTime,
     required this.location,
     this.adhanAssetKey,
+    this.displayName,
     this.autoPlay = false,
     this.onDismiss,
     this.showDismiss = true,
@@ -24,6 +27,7 @@ class AdhanScreen extends StatefulWidget {
   final String prayerTime;
   final String location;
   final String? adhanAssetKey;
+  final String? displayName;
   final bool autoPlay;
   final VoidCallback? onDismiss;
   final bool showDismiss;
@@ -40,6 +44,7 @@ class _AdhanScreenState extends State<AdhanScreen>
   late Animation<double> _scaleAnimation;
   late Animation<double> _rotationAnimation;
   final AdhanPlayerService _adhanPlayer = AdhanPlayerService.instance;
+  StreamSubscription<String?>? _stopSubscription;
 
   @override
   void initState() {
@@ -63,7 +68,21 @@ class _AdhanScreenState extends State<AdhanScreen>
       ),
     );
 
+    _stopSubscription = NotificationService.adhanStopStream.listen((name) {
+      if (!mounted) return;
+      if (name == null || name == widget.prayerName) {
+        _handleDismiss();
+      }
+    });
+
     if (widget.autoPlay) {
+      LoggingService.instance.info(
+        'Adhan screen auto-play triggered',
+        data: {
+          'prayerName': widget.prayerName,
+          'prayerTime': widget.prayerTime,
+        },
+      );
       _startAdhan();
     }
   }
@@ -73,6 +92,13 @@ class _AdhanScreenState extends State<AdhanScreen>
     if (adhanKey.isEmpty) {
       adhanKey = await NotificationService.loadSelectedAdhanSound();
     }
+    LoggingService.instance.info(
+      'Adhan screen starting playback',
+      data: {
+        'prayerName': widget.prayerName,
+        'adhanKey': adhanKey,
+      },
+    );
 
     await _adhanPlayer.playAdhan(
       prayerName: widget.prayerName,
@@ -82,13 +108,18 @@ class _AdhanScreenState extends State<AdhanScreen>
 
   @override
   void dispose() {
+    _stopSubscription?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
   Future<void> _handleDismiss() async {
+    LoggingService.instance.info(
+      'Adhan screen dismissed',
+      data: {'prayerName': widget.prayerName},
+    );
+    await AdhanAlarmService.stopPlayback();
     await _adhanPlayer.stop();
-    await NotificationService.cancelPrayerNotification(widget.prayerName);
     if (widget.prayerName == 'Test') {
       await NotificationService.cancelTestAdhanNotification();
     }
@@ -103,28 +134,31 @@ class _AdhanScreenState extends State<AdhanScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SizedBox.expand(
-        child: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFF6FA9BC),
-                Color(0xFF8BB8C5),
-                Color(0xFFB8C7A6),
-                Color(0xFFD4C598),
-              ],
-              stops: [0.0, 0.3, 0.6, 1.0],
+    return WillPopScope(
+      onWillPop: () async => false,
+      child: Scaffold(
+        body: SizedBox.expand(
+          child: DecoratedBox(
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFF6FA9BC),
+                  Color(0xFF8BB8C5),
+                  Color(0xFFB8C7A6),
+                  Color(0xFFD4C598),
+                ],
+                stops: [0.0, 0.3, 0.6, 1.0],
+              ),
             ),
-          ),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _buildDecorativePattern(),
-              SafeArea(child: _buildContent()),
-            ],
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _buildDecorativePattern(),
+                SafeArea(child: _buildContent()),
+              ],
+            ),
           ),
         ),
       ),
@@ -221,10 +255,11 @@ class _AdhanScreenState extends State<AdhanScreen>
   }
 
   Widget _buildPrayerInfo() {
+    final label = widget.displayName ?? widget.prayerName;
     return Column(
       children: [
         Text(
-          '${widget.prayerName} - ${widget.prayerTime}',
+          '$label - ${widget.prayerTime}',
           style: TextStyle(
             fontFamily: 'Sora',
             fontSize: 32,
@@ -253,8 +288,9 @@ class _AdhanScreenState extends State<AdhanScreen>
   }
 
   Widget _buildLocationInfo() {
+    final label = widget.displayName ?? widget.prayerName;
     return Text(
-      '${widget.location} | Athan of ${widget.prayerName}',
+      '${widget.location} | Athan of $label',
       style: TextStyle(
         fontFamily: 'Sora',
         fontSize: 16,

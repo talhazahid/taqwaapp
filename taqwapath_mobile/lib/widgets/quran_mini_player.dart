@@ -43,7 +43,8 @@ class QuranMiniPlayer extends StatelessWidget {
               child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: AppColors.white.withOpacity(0.98),
+                // Keep this fully opaque so underlying list borders don't show through.
+                color: AppColors.white,
                 borderRadius: BorderRadius.circular(18),
                 border: Border.all(color: AppColors.border),
                 boxShadow: [

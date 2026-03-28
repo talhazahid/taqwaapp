@@ -2,6 +2,7 @@ package com.taqwapath.taqwapath_mobile.widget
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -24,53 +25,125 @@ data class PrayerWidgetPayload(
     data class DateLabels(val gregorian: String, val hijri: String)
 
     companion object {
-        private val UTC_ZONE = ZoneId.systemDefault()
-
         fun from(json: JSONObject): PrayerWidgetPayload? {
+            val timezone = json.optString("timezone", "")
+            val zoneId = resolveZoneId(timezone)
+
             val timesObject = json.optJSONObject("times") ?: return null
             val times = mutableMapOf<String, ZonedDateTime>()
             val keys = timesObject.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
-                val value = timesObject.optString(key, null)
-                if (value != null) {
-                    parseDateTime(value)?.let { times[key] = it }
+                val value = timesObject.optString(key, "")
+                if (value.isNotEmpty()) {
+                    parseDateTime(value, zoneId)?.let { times[key] = it }
                 }
             }
-            val nextObject = json.optJSONObject("next")
-            val nextName = nextObject?.optString("name", "") ?: ""
-            val nextTime = nextObject?.optString("time")?.let { parseDateTime(it) }
-            if (nextTime == null) return null
+            val orderArray = json.optJSONArray("order")
+            val order = orderArray?.let { toList(it) } ?: DEFAULT_ORDER
+
+            val next = computeNextPrayer(times, order, ZonedDateTime.now(zoneId)) ?: return null
 
             val dateObject = json.optJSONObject("date")
             val gregorian = dateObject?.optString("gregorian", "") ?: ""
             val hijri = dateObject?.optString("hijri", "") ?: ""
 
-            val orderArray = json.optJSONArray("order")
-            val order = orderArray?.let { toList(it) } ?: DEFAULT_ORDER
-
-            val fetched = json.optString("fetchedAt", null)?.let { parseDateTime(it) }
+            val fetchedRaw = json.optString("fetchedAt", "")
+            val fetched = if (fetchedRaw.isNotEmpty()) parseDateTime(fetchedRaw, zoneId) else null
 
             return PrayerWidgetPayload(
                 times = times,
                 location = json.optString("location", ""),
-                timezone = json.optString("timezone", ""),
+                timezone = timezone,
                 fetchedAt = fetched,
-                nextPrayer = NextPrayer(nextName, nextTime),
+                nextPrayer = next,
                 dateLabels = DateLabels(gregorian, hijri),
                 order = order.ifEmpty { DEFAULT_ORDER },
             )
         }
 
-        private fun parseDateTime(raw: String): ZonedDateTime? {
+        fun fromCached(json: JSONObject): PrayerWidgetPayload? {
+            val timezone = json.optString("timezone", "")
+            val zoneId = resolveZoneId(timezone)
+
+            val timesObject = json.optJSONObject("times") ?: return null
+            val times = mutableMapOf<String, ZonedDateTime>()
+            val keys = timesObject.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = timesObject.optString(key, "")
+                if (value.isNotEmpty()) {
+                    parseDateTime(value, zoneId)?.let { times[key] = it }
+                }
+            }
+
+            val order = DEFAULT_ORDER
+            val next = computeNextPrayer(times, order, ZonedDateTime.now(zoneId)) ?: return null
+            val fetchedRaw = json.optString("fetchedAt", "")
+            val fetched = if (fetchedRaw.isNotEmpty()) parseDateTime(fetchedRaw, zoneId) else null
+
+            return PrayerWidgetPayload(
+                times = times,
+                location = json.optString("locationLabel", ""),
+                timezone = timezone,
+                fetchedAt = fetched,
+                nextPrayer = next,
+                dateLabels = DateLabels("", ""),
+                order = order,
+            )
+        }
+
+        fun computeNextPrayer(
+            times: Map<String, ZonedDateTime>,
+            order: List<String>,
+            now: ZonedDateTime = ZonedDateTime.now(),
+        ): NextPrayer? {
+            val resolvedOrder = order.ifEmpty { DEFAULT_ORDER }
+
+            // Be resilient to stale data:
+            // - If today's prayer time has already passed, consider the same prayer time "tomorrow".
+            // - Pick the earliest resulting time after "now".
+            var best: NextPrayer? = null
+            for (name in resolvedOrder) {
+                val base = times[name] ?: continue
+                var candidate = base
+                if (!candidate.isAfter(now)) {
+                    // If the payload is stale by multiple days (e.g. device offline), keep adding
+                    // days until we land in the future. This avoids negative widget countdowns.
+                    val secondsBehind = Duration.between(candidate, now).seconds
+                    val daysToAdd = secondsBehind / 86_400 + 1
+                    candidate = candidate.plusDays(daysToAdd)
+                }
+
+                if (best == null || candidate.isBefore(best.time)) {
+                    best = NextPrayer(name, candidate)
+                }
+            }
+
+            return best ?: NextPrayer("Fajr", now.plusHours(6))
+        }
+
+        private fun resolveZoneId(timezone: String): ZoneId {
+            val trimmed = timezone.trim()
+            if (trimmed.isEmpty()) return ZoneId.systemDefault()
+            return try {
+                ZoneId.of(trimmed)
+            } catch (_: Exception) {
+                ZoneId.systemDefault()
+            }
+        }
+
+        private fun parseDateTime(raw: String, zoneId: ZoneId): ZonedDateTime? {
             return try {
                 ZonedDateTime.parse(raw)
-            } catch (error: DateTimeParseException) {
+            } catch (_: DateTimeParseException) {
                 try {
-                    LocalDateTime.parse(raw).atZone(UTC_ZONE)
+                    LocalDateTime.parse(raw).atZone(zoneId)
                 } catch (_: DateTimeParseException) {
                     null
                 }
+            } catch (_: Exception) {
+                null
             }
         }
 
@@ -92,6 +165,13 @@ object PrayerWidgetFormatter {
 
     fun formatTime(time: ZonedDateTime): String {
         return time.withZoneSameInstant(ZoneId.systemDefault()).format(timeFormatter)
+    }
+
+    fun formatPrayerName(name: String, time: ZonedDateTime?): String {
+        if (name == "Dhuhr" && time?.dayOfWeek == DayOfWeek.FRIDAY) {
+            return "Jumu'ah"
+        }
+        return name
     }
 
     fun formatCountdown(duration: Duration): String {

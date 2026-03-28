@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 1.0.43+43
 
 environment:
   sdk: ^3.10.7
@@ -48,9 +48,12 @@ dependencies:
   workmanager: ^0.9.0+3
   share_plus: ^10.0.2
   path_provider: ^2.1.3
+  permission_handler: ^11.3.1
   url_launcher: ^6.3.2
   flutter_svg: ^2.0.10
   flutter_compass: ^0.8.0
+  qcf_quran: ^0.0.3
+  scrollable_positioned_list: ^0.3.8
 
 dev_dependencies:
   flutter_test:
@@ -79,11 +82,15 @@ flutter:
     - assets/data/collections.json
     - assets/data/calendar_2026.json
     - assets/data/quran_durations.json
+    - assets/data/quran/quran-uthmani.txt
+    - assets/data/quran/en.sahih.txt
+    - assets/data/quran/surah_meta.json
     - assets/data/cities.json
     - assets/data/sunnah/chapters/
     - assets/data/sunnah/hadiths/
     - assets/images/paypal_donate.gif
     - assets/images/paypal_donate.svg
+    - assets/images/donate.svg
     - assets/images/kaaba.svg
     - assets/audio/adhan_1.mp3
     - assets/audio/adhan_2.mp3

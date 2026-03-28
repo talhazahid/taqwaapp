@@ -20,6 +20,30 @@ class QuranTrack {
   final Reciter reciter;
 }
 
+enum QuranPlaybackFailureReason { connectivity, unavailable, unknown }
+
+class QuranPlaybackResult {
+  const QuranPlaybackResult._({
+    required this.started,
+    this.reason,
+    this.debugMessage,
+  });
+
+  const QuranPlaybackResult.success() : this._(started: true);
+
+  const QuranPlaybackResult.failure({
+    required QuranPlaybackFailureReason reason,
+    String? debugMessage,
+  }) : this._(started: false, reason: reason, debugMessage: debugMessage);
+
+  final bool started;
+  final QuranPlaybackFailureReason? reason;
+  final String? debugMessage;
+
+  bool get isConnectivityFailure =>
+      !started && reason == QuranPlaybackFailureReason.connectivity;
+}
+
 class QuranPlayerService {
   QuranPlayerService._() {
     _initAudioSession();
@@ -36,10 +60,10 @@ class QuranPlayerService {
     try {
       final session = await AudioSession.instance;
       await session.configure(const AudioSessionConfiguration.music());
-      
+
       // Set up method call handler for media session callbacks
       _setupMediaSessionCallbacks();
-      
+
       session.interruptionEventStream.listen((event) {
         if (event.begin) {
           switch (event.type) {
@@ -51,6 +75,8 @@ class QuranPlayerService {
               _resumeAfterInterruption = _player.playing;
               isPlaying = false;
               _player.pause();
+              // Keep Android media notification/session in sync when playback is paused externally.
+              unawaited(MediaControlService.pauseQuran());
               break;
           }
         } else {
@@ -62,6 +88,8 @@ class QuranPlayerService {
               if (_resumeAfterInterruption) {
                 isPlaying = true;
                 _player.play();
+                // Keep Android media notification/session in sync when playback resumes.
+                unawaited(MediaControlService.resumeQuran());
               }
               _resumeAfterInterruption = false;
               break;
@@ -73,7 +101,10 @@ class QuranPlayerService {
       });
 
       session.becomingNoisyEventStream.listen((_) {
+        isPlaying = false;
         _player.pause();
+        // Keep Android media notification/session in sync when playback is paused externally.
+        unawaited(MediaControlService.pauseQuran());
       });
     } catch (e) {
       debugPrint('Error initializing audio session: $e');
@@ -82,8 +113,10 @@ class QuranPlayerService {
 
   void _setupMediaSessionCallbacks() {
     // Set up a method channel to receive callbacks from Android media session
-    const MethodChannel _mediaChannel = MethodChannel('com.taqwapath/media_control');
-    _mediaChannel.setMethodCallHandler((call) async {
+    const MethodChannel mediaChannel = MethodChannel(
+      'com.taqwapath/media_control',
+    );
+    mediaChannel.setMethodCallHandler((call) async {
       debugPrint('Media control callback: ${call.method}');
       switch (call.method) {
         case 'onPlay':
@@ -131,9 +164,11 @@ class QuranPlayerService {
   int _currentIndex = -1;
   bool isPlaying = false;
   bool _resumeAfterInterruption = false;
+  QuranPlaybackResult? _lastPlaybackResult;
 
   AudioPlayer get player => _player;
   Reciter? get reciter => _reciter;
+  QuranPlaybackResult? get lastPlaybackResult => _lastPlaybackResult;
 
   Future<void> initialize() async {
     // No-op - JustAudioBackground handles initialization in main.dart
@@ -167,11 +202,16 @@ class QuranPlayerService {
       ..addAll(surahs);
   }
 
-  Future<void> playSurah(Surah surah) async {
+  Future<QuranPlaybackResult> playSurah(Surah surah) async {
     final reciter = _reciter;
     if (reciter == null) {
       debugPrint('No reciter selected');
-      return;
+      const result = QuranPlaybackResult.failure(
+        reason: QuranPlaybackFailureReason.unavailable,
+        debugMessage: 'No reciter selected',
+      );
+      _lastPlaybackResult = result;
+      return result;
     }
     final index = _queue.indexWhere((item) => item.number == surah.number);
     if (index == -1) {
@@ -180,7 +220,7 @@ class QuranPlayerService {
     } else {
       _currentIndex = index;
     }
-    await _loadAndPlay(surah, reciter);
+    return _loadAndPlay(surah, reciter);
   }
 
   Future<void> togglePlayPause() async {
@@ -271,11 +311,11 @@ class QuranPlayerService {
     return _currentIndex - 1;
   }
 
-  Future<void> _loadAndPlay(Surah surah, Reciter reciter) async {
-    final url = _service.buildAudioUrl(reciter.path, surah.number);
-    debugPrint('Loading audio: $url');
+  Future<QuranPlaybackResult> _loadAndPlay(Surah surah, Reciter reciter) async {
+    final urls = _service.buildAudioUrls(reciter.path, surah.number);
+    debugPrint('Loading audio candidates: ${urls.join(' | ')}');
+    _lastPlaybackResult = null;
 
-    AudioSource audioSource;
     File? localFile;
     try {
       localFile = await _resolveAudioFile(reciter, surah.number);
@@ -283,57 +323,132 @@ class QuranPlayerService {
       debugPrint('Unable to resolve local audio file: $e');
     }
 
-    if (localFile != null && await _isValidFile(localFile)) {
-      audioSource = AudioSource.uri(
-        localFile.uri,
-        tag: MediaItem(
-          id: '${surah.number}',
-          album: 'Holy Quran',
-          title: surah.name,
-          artist: reciter.name,
-        ),
-      );
-    } else {
-      audioSource = AudioSource.uri(
-        Uri.parse(url),
-        tag: MediaItem(
-          id: '${surah.number}',
-          album: 'Holy Quran',
-          title: surah.name,
-          artist: reciter.name,
-        ),
-      );
-      if (localFile != null) {
-        unawaited(_downloadIfNeeded(url, localFile));
-      }
-    }
+    final tag = MediaItem(
+      id: '${surah.number}',
+      album: 'Holy Quran',
+      title: surah.name,
+      artist: reciter.name,
+    );
 
     try {
-      await _player.setAudioSource(audioSource);
+      // Prefer already cached on-device audio if present.
+      if (localFile != null && await _isValidFile(localFile)) {
+        await _player.setAudioSource(AudioSource.uri(localFile.uri, tag: tag));
+      } else {
+        // Stream from VPS first, then fall back to Quranicaudio if needed.
+        String? selectedUrl;
+        Object? lastError;
+        for (final url in urls) {
+          try {
+            await _player.setAudioSource(
+              AudioSource.uri(Uri.parse(url), tag: tag),
+            );
+            selectedUrl = url;
+            break;
+          } catch (e) {
+            lastError = e;
+            debugPrint('Failed to load audio ($url): $e');
+          }
+        }
+        if (selectedUrl == null) {
+          throw lastError ?? Exception('Unable to load audio from any source');
+        }
+        if (localFile != null) {
+          unawaited(_downloadIfNeeded(selectedUrl, localFile));
+        }
+        await MediaControlService.playQuran(
+          surahNumber: surah.number,
+          surahName: surah.name,
+          reciterName: reciter.name,
+          url: selectedUrl,
+        );
+      }
+
       currentTrack.value = QuranTrack(surah: surah, reciter: reciter);
       isPlaying = true;
       showMiniPlayer();
-      
-      // Notify native Android media session
-      await MediaControlService.playQuran(
-        surahNumber: surah.number,
-        surahName: surah.name,
-        reciterName: reciter.name,
-        url: url,
-      );
-      
+
+      // Notify native Android media session (even when playing from local cache).
+      if (localFile != null && await _isValidFile(localFile)) {
+        await MediaControlService.playQuran(
+          surahNumber: surah.number,
+          surahName: surah.name,
+          reciterName: reciter.name,
+          url: urls.first,
+        );
+      }
+
       await _player.play();
       debugPrint('Playing: ${surah.name} by ${reciter.name}');
+      return const QuranPlaybackResult.success();
     } catch (e) {
+      final reason = await _classifyPlaybackFailure(e);
+      final result = QuranPlaybackResult.failure(
+        reason: reason,
+        debugMessage: e.toString(),
+      );
+      _lastPlaybackResult = result;
+      isPlaying = false;
       debugPrint('Error playing audio: $e');
+      return result;
     }
+  }
+
+  Future<QuranPlaybackFailureReason> _classifyPlaybackFailure(
+    Object error,
+  ) async {
+    if (_looksLikeConnectivityFailure(error)) {
+      return QuranPlaybackFailureReason.connectivity;
+    }
+    final online = await _hasInternetConnection();
+    if (!online) {
+      return QuranPlaybackFailureReason.connectivity;
+    }
+    return QuranPlaybackFailureReason.unknown;
+  }
+
+  bool _looksLikeConnectivityFailure(Object error) {
+    if (error is SocketException ||
+        error is TimeoutException ||
+        error is HttpException) {
+      return true;
+    }
+    final message = error.toString().toLowerCase();
+    const connectivityHints = [
+      'socketexception',
+      'failed host lookup',
+      'network',
+      'connection',
+      'timed out',
+      'unable to connect',
+      'source error',
+    ];
+    for (final hint in connectivityHints) {
+      if (message.contains(hint)) return true;
+    }
+    return false;
+  }
+
+  Future<bool> _hasInternetConnection() async {
+    const hosts = ['taqwapath.com', 'quranicaudio.com'];
+    for (final host in hosts) {
+      try {
+        final result = await InternetAddress.lookup(
+          host,
+        ).timeout(const Duration(seconds: 2));
+        if (result.isNotEmpty && result.first.rawAddress.isNotEmpty) {
+          return true;
+        }
+      } catch (_) {
+        // Try next host.
+      }
+    }
+    return false;
   }
 
   Future<File> _resolveAudioFile(Reciter reciter, int surahNumber) async {
     final baseDir = await getApplicationSupportDirectory();
-    final reciterDir = Directory(
-      '${baseDir.path}/quran_audio/${reciter.id}',
-    );
+    final reciterDir = Directory('${baseDir.path}/quran_audio/${reciter.id}');
     await reciterDir.create(recursive: true);
     final fileName = '${surahNumber.toString().padLeft(3, '0')}.mp3';
     return File('${reciterDir.path}/$fileName');

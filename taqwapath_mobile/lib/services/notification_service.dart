@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
@@ -11,6 +12,9 @@ import 'package:timezone/data/latest.dart' as tz;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:taqwapath_mobile/models/media_item.dart';
 
+import 'adhan_player_service.dart';
+import 'adhan_alarm_service.dart';
+import 'logging_service.dart';
 import 'prayer_service.dart';
 
 enum MediaNotificationAction { previous, play, pause, stop, next }
@@ -31,10 +35,21 @@ class AdhanSound {
   final String resource;
 }
 
+class AdhanAlertPreferences {
+  const AdhanAlertPreferences({
+    required this.bypassSilent,
+    required this.asAlarm,
+  });
+
+  final bool bypassSilent;
+  final bool asAlarm;
+}
+
 class NotificationService {
   static final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
   static bool _initialized = false;
+  static bool _clearedLegacyNotifications = false;
   static bool _notificationsPermissionChecked = false;
   static bool _exactAlarmPermissionChecked = false;
 
@@ -54,6 +69,8 @@ class NotificationService {
   static const String _mediaActionPause = 'player.pause';
   static const String _mediaActionNext = 'player.next';
   static const String _mediaActionStop = 'player.stop';
+  static const String _adhanStopActionId = 'adhan.stop';
+  static String get adhanStopActionId => _adhanStopActionId;
 
   static const AndroidBitmap<Object> _prevActionIcon =
       DrawableResourceAndroidBitmap('ic_notif_previous');
@@ -71,6 +88,9 @@ class NotificationService {
       StreamController<MediaNotificationAction>.broadcast();
   static Stream<MediaNotificationAction> get mediaActionStream =>
       _mediaActionController.stream;
+  static final StreamController<String?> _adhanStopController =
+      StreamController<String?>.broadcast();
+  static Stream<String?> get adhanStopStream => _adhanStopController.stream;
   static void Function(String?)? _onNotificationTap;
 
   static const String _channelDescription =
@@ -78,6 +98,13 @@ class NotificationService {
   static const String adhanSoundPrefKey = 'taqwa.adhan.sound';
   static const String defaultAdhanSoundKey = 'adhan_1';
   static const String notificationsEnabledKey = 'taqwa.notifications.enabled';
+  static const String adhanBypassSilentPrefKey =
+      'taqwa.notifications.adhan.bypass_silent';
+  static const String adhanAsAlarmPrefKey =
+      'taqwa.notifications.adhan.as_alarm';
+  static const String _adhanVibrateOnlyPrefix = 'taqwa.notify.vibrate.';
+  static const String _prayerPrefsRecoveredDefaultsKey =
+      'taqwa.notify.defaults.recovered.v1';
   static final ValueNotifier<bool> notificationsEnabledNotifier = ValueNotifier(
     true,
   );
@@ -113,7 +140,7 @@ class NotificationService {
     ),
   ];
 
-  static const Map<String, int> _prayerIds = {
+  static const Map<String, int> _legacyPrayerIds = {
     'Fajr': 201,
     'Sunrise': 202,
     'Dhuhr': 203,
@@ -121,11 +148,35 @@ class NotificationService {
     'Maghrib': 205,
     'Isha': 206,
   };
+  static const Map<String, int> _prayerIndex = {
+    'Fajr': 1,
+    'Dhuhr': 2,
+    'Asr': 3,
+    'Maghrib': 4,
+    'Isha': 5,
+    'Sunrise': 6,
+  };
+  static const List<String> _prayerKeys = [
+    'Fajr',
+    'Dhuhr',
+    'Asr',
+    'Maghrib',
+    'Isha',
+  ];
+  // Keep under Android's per-app alarm limit (commonly 500). We schedule 5 prayers/day and
+  // native fallback checks shortly after each main alarm for reliability.
+  static const int _scheduleDaysAhead = 45;
+  static const String _adhanIdMigrationKey =
+      'taqwa.notifications.adhan.alarm_id_scheme.v2';
 
   static Future<void> initialize({
     bool requestPermissions = true,
     void Function(String?)? onNotificationTap,
   }) async {
+    LoggingService.instance.info(
+      'NotificationService initialize',
+      data: {'requestPermissions': requestPermissions},
+    );
     if (onNotificationTap != null) {
       _onNotificationTap = onNotificationTap;
     }
@@ -136,12 +187,19 @@ class NotificationService {
     await _plugin.initialize(
       settings,
       onDidReceiveNotificationResponse: _handleNotificationResponse,
+      onDidReceiveBackgroundNotificationResponse:
+          notificationTapBackground,
     );
     await _configureLocalTimeZone();
     final androidPlugin = _plugin
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
     await _createChannels(androidPlugin);
+    if (!_clearedLegacyNotifications) {
+      _clearedLegacyNotifications = true;
+      await _clearLegacyAdhanNotifications();
+      await _migrateLegacyNativeAdhanAlarmsIfNeeded();
+    }
     if (requestPermissions) {
       await _ensureAndroidPermissions(
         androidPlugin,
@@ -150,6 +208,7 @@ class NotificationService {
       );
     }
     _initialized = true;
+    LoggingService.instance.info('NotificationService initialized');
   }
 
   static Future<void> ensureInitialized({
@@ -163,100 +222,129 @@ class NotificationService {
     String name,
     DateTime time, {
     String? location,
+    bool ensureAndroidPermissions = true,
   }) async {
     await ensureInitialized(requestPermissions: false);
-    await _ensureAndroidPermissions(
-      _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>(),
-      requestNotifications: false,
-      requestExactAlarms: true,
-    );
-    final id = _prayerIds[name];
-    if (id == null) return;
+    if (ensureAndroidPermissions) {
+      await _ensureAndroidPermissions(
+        _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>(),
+        requestNotifications: false,
+        requestExactAlarms: true,
+      );
+    }
     final now = DateTime.now();
-    final scheduleTime = time.isAfter(now)
-        ? time
-        : time.add(const Duration(days: 1));
-    final tzTime = tz.TZDateTime.from(scheduleTime, tz.local);
+    if (!time.isAfter(now)) return;
+    final dateOnly = DateTime(time.year, time.month, time.day);
+    final id = _occurrenceId(name, dateOnly);
+    if (id == null) return;
+    final tzTime = tz.TZDateTime.from(time, tz.local);
     final timeStr = DateFormat.jm().format(time);
-    final payload = 'adhan|$name|$timeStr|${location ?? ''}';
+    final payload =
+        'adhan|$name|$timeStr|${location ?? ''}|${time.toIso8601String()}';
     final sound = await _resolveSelectedSound();
-    final scheduleMode = await _resolveScheduleMode();
-
-    final details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        sound.channelId,
-        sound.channelName,
-        channelDescription: _channelDescription,
-        importance: Importance.max,
-        priority: Priority.max,
-        playSound: true,
-        sound: RawResourceAndroidNotificationSound(sound.resource),
-        audioAttributesUsage: AudioAttributesUsage.alarm,
-        category: AndroidNotificationCategory.alarm,
-        visibility: NotificationVisibility.public,
-        fullScreenIntent: true,
-      ),
+    final alertPrefs = await loadAdhanAlertPreferences();
+    final vibrateEnabled = await loadPrayerVibrateOnly(name);
+    final displayName =
+        PrayerService.displayPrayerName(name, date: time);
+    LoggingService.instance.info(
+      'Scheduling prayer notification',
+      data: {
+        'name': name,
+        'id': id,
+        'time': time.toIso8601String(),
+        'tzTime': tzTime.toIso8601String(),
+        'soundKey': sound.key,
+        'vibrateWithSound': vibrateEnabled,
+        'permissionsChecked': ensureAndroidPermissions,
+      },
     );
 
-    await _plugin.zonedSchedule(
-      id,
-      'Salah Reminder',
-      'It is time for $name',
-      tzTime,
-      details,
+    await AdhanAlarmService.schedule(
+      id: id,
+      scheduledTime: tzTime.toLocal(),
       payload: payload,
-      androidScheduleMode: scheduleMode,
+      title: 'Salah Reminder',
+      body: 'It is time for $displayName',
+      soundKey: sound.key,
+      vibrateOnly: false,
+      vibrateWithSound: vibrateEnabled,
+      bypassSilent: alertPrefs.bypassSilent,
+      adhanAsAlarm: alertPrefs.asAlarm,
     );
   }
 
   static Future<void> scheduleTestAdhanNotification({
     Duration delay = const Duration(minutes: 1),
+    bool vibrateOnly = false,
+    bool vibrateWithSound = false,
   }) async {
     await ensureInitialized(requestPermissions: false);
+    final androidPlugin = _plugin
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
     await _ensureAndroidPermissions(
-      _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>(),
+      androidPlugin,
       requestNotifications: true,
       requestExactAlarms: true,
     );
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      bool? notificationsEnabled;
+      try {
+        notificationsEnabled = await androidPlugin?.areNotificationsEnabled();
+      } catch (_) {
+        // Ignore - best-effort check.
+      }
+      if (notificationsEnabled == false) {
+        throw Exception(
+          'Notifications are disabled for TaqwaPath. Please enable notifications to test Adhan alerts.',
+        );
+      }
+
+      bool? canExact;
+      try {
+        canExact = await androidPlugin?.canScheduleExactNotifications();
+      } catch (_) {
+        // Ignore - best-effort check.
+      }
+      if (canExact == false) {
+        throw Exception(
+          'Exact alarms are disabled for TaqwaPath. Please enable the "Alarms & reminders" (Exact alarms) permission to make Adhan alerts reliable.',
+        );
+      }
+    }
     final now = DateTime.now();
     final scheduleTime = now.add(delay);
     final tzTime = tz.TZDateTime.from(scheduleTime, tz.local);
     final timeStr = DateFormat.jm().format(scheduleTime);
     final sound = await _resolveSelectedSound();
-    final scheduleMode = await _resolveScheduleMode();
-
-    final details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        sound.channelId,
-        sound.channelName,
-        channelDescription: _channelDescription,
-        importance: Importance.max,
-        priority: Priority.max,
-        playSound: true,
-        sound: RawResourceAndroidNotificationSound(sound.resource),
-        audioAttributesUsage: AudioAttributesUsage.alarm,
-        category: AndroidNotificationCategory.alarm,
-        visibility: NotificationVisibility.public,
-        fullScreenIntent: true,
-      ),
+    final alertPrefs = await loadAdhanAlertPreferences();
+    LoggingService.instance.info(
+      'Scheduling test adhan notification',
+      data: {
+        'time': scheduleTime.toIso8601String(),
+        'tzTime': tzTime.toIso8601String(),
+        'soundKey': sound.key,
+      },
     );
 
-    await _plugin.cancel(_testAdhanNotificationId);
-    await _plugin.zonedSchedule(
-      _testAdhanNotificationId,
-      'Test Adhan',
-      'It is time for Test',
-      tzTime,
-      details,
-      payload: 'adhan|Test|$timeStr|Test',
-      androidScheduleMode: scheduleMode,
+    await AdhanAlarmService.cancel(_testAdhanNotificationId);
+    await AdhanAlarmService.schedule(
+      id: _testAdhanNotificationId,
+      scheduledTime: tzTime.toLocal(),
+      payload: 'adhan|Test|$timeStr|Test|${scheduleTime.toIso8601String()}',
+      title: 'Test Adhan',
+      body: 'It is time for Test',
+      soundKey: sound.key,
+      vibrateOnly: vibrateOnly,
+      vibrateWithSound: vibrateWithSound,
+      bypassSilent: alertPrefs.bypassSilent,
+      adhanAsAlarm: alertPrefs.asAlarm,
     );
   }
 
   static Future<void> cancelTestAdhanNotification() async {
-    await _plugin.cancel(_testAdhanNotificationId);
+    await AdhanAlarmService.cancel(_testAdhanNotificationId);
   }
 
   static Future<List<PendingNotificationRequest>>
@@ -267,34 +355,187 @@ class NotificationService {
   static int get testAdhanNotificationId => _testAdhanNotificationId;
 
   static Future<void> cancelPrayerNotification(String name) async {
-    final id = _prayerIds[name];
-    if (id == null) return;
-    await _plugin.cancel(id);
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    for (var offset = 0; offset < _scheduleDaysAhead; offset++) {
+      final date = today.add(Duration(days: offset));
+      final id = _occurrenceId(name, date);
+      if (id == null) continue;
+      await AdhanAlarmService.cancel(id);
+    }
+    final legacy = _legacyPrayerIds[name];
+    if (legacy != null) {
+      await AdhanAlarmService.cancel(legacy);
+    }
   }
 
   static Future<void> cancelAll() async {
-    await _plugin.cancelAll();
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    for (final prayer in _prayerKeys) {
+      for (var offset = 0; offset < _scheduleDaysAhead; offset++) {
+        final date = today.add(Duration(days: offset));
+        final id = _occurrenceId(prayer, date);
+        if (id == null) continue;
+        await AdhanAlarmService.cancel(id);
+      }
+    }
+    for (final legacyId in _legacyPrayerIds.values) {
+      await AdhanAlarmService.cancel(legacyId);
+    }
+    await AdhanAlarmService.cancel(_testAdhanNotificationId);
+  }
+
+  static Future<void> _clearLegacyAdhanNotifications() async {
+    for (final id in _legacyPrayerIds.values) {
+      await _plugin.cancel(id);
+    }
+    await _plugin.cancel(_testAdhanNotificationId);
   }
 
   static Future<void> syncPrayerNotifications(
     PrayerData data, {
     Map<String, bool>? preferences,
+    bool ensureAndroidPermissions = true,
   }) async {
     final prefs = preferences ?? await _loadNotificationPrefs();
+    final enabledCount = prefs.values.where((enabled) => enabled).length;
+    LoggingService.instance.info(
+      'Syncing prayer notifications',
+      data: {
+        'count': prefs.length,
+        'enabledCount': enabledCount,
+        'location': data.locationLabel,
+      },
+    );
+    if (enabledCount == 0) {
+      LoggingService.instance.warn(
+        'No prayer reminders enabled; skipping scheduling',
+      );
+    }
+    await ensureInitialized(requestPermissions: false);
+    if (ensureAndroidPermissions) {
+      await _ensureAndroidPermissions(
+        _plugin.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>(),
+        requestNotifications: false,
+        requestExactAlarms: true,
+      );
+    }
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final locationLabel = data.locationLabel;
+    final sound = await _resolveSelectedSound();
+    final alertPrefs = await loadAdhanAlertPreferences();
+    final vibratePrefs = await loadPrayerVibratePreferences();
+    final prayerService = PrayerService();
+    final settings = await prayerService.loadSettings();
+
+    // Cancel all disabled prayers up-front.
     for (final entry in prefs.entries) {
-      final name = entry.key;
-      final enabled = entry.value;
-      final time = data.times[name];
-      if (time == null) continue;
-      if (enabled) {
-        await schedulePrayerNotification(
-          name,
-          time,
-          location: data.locationLabel,
-        );
+      if (entry.value) continue;
+      await cancelPrayerNotification(entry.key);
+    }
+
+    for (var offset = 0; offset < _scheduleDaysAhead; offset++) {
+      final date = today.add(Duration(days: offset));
+      final Map<String, DateTime>? timesForDate;
+      if (offset == 0) {
+        timesForDate = data.times;
       } else {
-        await cancelPrayerNotification(name);
+        timesForDate = await prayerService.loadPrayerTimesForDate(
+          date,
+          settings: settings,
+        );
       }
+      if (timesForDate == null || timesForDate.isEmpty) {
+        LoggingService.instance.warn(
+          'No cached prayer times available for date; skipping scheduling',
+          data: {'date': date.toIso8601String()},
+        );
+        continue;
+      }
+
+      for (final entry in prefs.entries) {
+        final name = entry.key;
+        if (!entry.value) continue;
+        final scheduledTime = timesForDate[name];
+        if (scheduledTime == null) continue;
+        if (!scheduledTime.isAfter(now)) continue;
+        final id = _occurrenceId(name, scheduledTime);
+        if (id == null) continue;
+        final tzTime = tz.TZDateTime.from(scheduledTime, tz.local);
+        final timeStr = DateFormat.jm().format(scheduledTime);
+        final payload =
+            'adhan|$name|$timeStr|$locationLabel|${scheduledTime.toIso8601String()}';
+        final displayName =
+            PrayerService.displayPrayerName(name, date: scheduledTime);
+        final vibrateEnabled = vibratePrefs[name] ?? false;
+        LoggingService.instance.info(
+          'Scheduling prayer notification',
+          data: {
+            'name': name,
+            'id': id,
+            'time': scheduledTime.toIso8601String(),
+            'tzTime': tzTime.toIso8601String(),
+            'soundKey': sound.key,
+            'vibrateWithSound': vibrateEnabled,
+            'permissionsChecked': ensureAndroidPermissions,
+          },
+        );
+        await AdhanAlarmService.schedule(
+          id: id,
+          scheduledTime: tzTime.toLocal(),
+          payload: payload,
+          title: 'Salah Reminder',
+          body: 'It is time for $displayName',
+          soundKey: sound.key,
+          vibrateOnly: false,
+          vibrateWithSound: vibrateEnabled,
+          bypassSilent: alertPrefs.bypassSilent,
+          adhanAsAlarm: alertPrefs.asAlarm,
+        );
+      }
+    }
+  }
+
+  static int? _occurrenceId(String prayerName, DateTime date) {
+    final index = _prayerIndex[prayerName];
+    if (index == null) return null;
+    final dateKey = date.year * 10000 + date.month * 100 + date.day;
+    return (dateKey * 10) + index;
+  }
+
+  static Future<void> _migrateLegacyNativeAdhanAlarmsIfNeeded() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final migrated = prefs.getBool(_adhanIdMigrationKey) ?? false;
+      if (migrated) return;
+
+      // Legacy native alarms used fixed IDs (201-206). After switching to per-date IDs,
+      // we cancel them to avoid duplicate alerts.
+      var anySucceeded = false;
+      for (final id in _legacyPrayerIds.values) {
+        try {
+          await AdhanAlarmService.cancel(id);
+          anySucceeded = true;
+        } catch (_) {
+          // Best-effort cancellation.
+        }
+      }
+      if (!anySucceeded) {
+        // Likely running in a context where the native channel isn't available (e.g. background isolate).
+        return;
+      }
+
+      await prefs.setBool(_adhanIdMigrationKey, true);
+      LoggingService.instance.info('Migrated legacy native adhan alarm IDs');
+    } catch (error) {
+      LoggingService.instance.warn(
+        'Legacy adhan alarm migration skipped/failed',
+        error: error,
+      );
     }
   }
 
@@ -304,7 +545,10 @@ class NotificationService {
       final timeZoneInfo = await FlutterTimezone.getLocalTimezone();
       tz.setLocalLocation(tz.getLocation(timeZoneInfo.identifier));
     } catch (error) {
-      debugPrint('Failed to set local timezone, falling back to UTC: $error');
+      LoggingService.instance.warn(
+        'Failed to set local timezone, falling back to UTC',
+        error: error,
+      );
       tz.setLocalLocation(tz.getLocation('UTC'));
     }
   }
@@ -354,6 +598,38 @@ class NotificationService {
       );
       await androidPlugin.createNotificationChannel(channel);
     }
+    LoggingService.instance.info(
+      'Notification channels created',
+      data: {'adhanSounds': _adhanSounds.length},
+    );
+  }
+
+  static AndroidNotificationDetails _buildAdhanNotificationDetails(
+    AdhanSound sound,
+  ) {
+    return AndroidNotificationDetails(
+      sound.channelId,
+      sound.channelName,
+      channelDescription: _channelDescription,
+      importance: Importance.max,
+      priority: Priority.max,
+      playSound: true,
+      sound: RawResourceAndroidNotificationSound(sound.resource),
+      audioAttributesUsage: AudioAttributesUsage.alarm,
+      category: AndroidNotificationCategory.alarm,
+      visibility: NotificationVisibility.public,
+      fullScreenIntent: false,
+      ongoing: false,
+      autoCancel: true,
+      actions: const [
+        AndroidNotificationAction(
+          _adhanStopActionId,
+          'Stop',
+          showsUserInterface: false,
+          cancelNotification: true,
+        ),
+      ],
+    );
   }
 
   static Future<void> _ensureAndroidPermissions(
@@ -363,21 +639,41 @@ class NotificationService {
   }) async {
     if (androidPlugin == null) return;
     if (requestNotifications) {
-      if (!_notificationsPermissionChecked) {
-        _notificationsPermissionChecked = true;
+      try {
         final enabled = await androidPlugin.areNotificationsEnabled();
-        if (enabled == false) {
+        LoggingService.instance.info(
+          'Notifications permission status',
+          data: {'enabled': enabled ?? false},
+        );
+        if (enabled == false || !_notificationsPermissionChecked) {
+          _notificationsPermissionChecked = true;
           await androidPlugin.requestNotificationsPermission();
+          LoggingService.instance.info('Requested notifications permission');
         }
+      } catch (error) {
+        LoggingService.instance.error(
+          'Failed to request notifications permission',
+          error: error,
+        );
       }
     }
     if (requestExactAlarms) {
-      if (!_exactAlarmPermissionChecked) {
-        _exactAlarmPermissionChecked = true;
+      try {
         final canExact = await androidPlugin.canScheduleExactNotifications();
-        if (canExact == false) {
+        LoggingService.instance.info(
+          'Exact alarm permission status',
+          data: {'canExact': canExact ?? false},
+        );
+        if (canExact == false || !_exactAlarmPermissionChecked) {
+          _exactAlarmPermissionChecked = true;
           await androidPlugin.requestExactAlarmsPermission();
+          LoggingService.instance.info('Requested exact alarm permission');
         }
+      } catch (error) {
+        LoggingService.instance.error(
+          'Failed to request exact alarm permission',
+          error: error,
+        );
       }
     }
   }
@@ -386,14 +682,73 @@ class NotificationService {
     final androidPlugin = _plugin
         .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin>();
-    final canExact = await androidPlugin?.canScheduleExactNotifications();
-    if (canExact == false) {
+    try {
+      final canExact = await androidPlugin?.canScheduleExactNotifications();
+      if (canExact == false) {
+        LoggingService.instance.warn(
+          'Exact alarms not allowed, using inexact schedule',
+        );
+        return AndroidScheduleMode.inexactAllowWhileIdle;
+      }
+    } catch (error) {
+      LoggingService.instance.warn(
+        'Exact alarm capability check failed',
+        error: error,
+      );
       return AndroidScheduleMode.inexactAllowWhileIdle;
     }
     return AndroidScheduleMode.exactAllowWhileIdle;
   }
 
+  static Future<void> _zonedScheduleWithFallback({
+    required int id,
+    required String title,
+    required String body,
+    required tz.TZDateTime time,
+    required NotificationDetails details,
+    required AndroidScheduleMode scheduleMode,
+    String? payload,
+  }) async {
+    try {
+      await _plugin.zonedSchedule(
+        id,
+        title,
+        body,
+        time,
+        details,
+        payload: payload,
+        androidScheduleMode: scheduleMode,
+      );
+    } catch (error) {
+      LoggingService.instance.warn(
+        'Exact schedule failed, retrying inexact',
+        data: {'id': id, 'title': title},
+        error: error,
+      );
+      await _plugin.zonedSchedule(
+        id,
+        title,
+        body,
+        time,
+        details,
+        payload: payload,
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      );
+    }
+  }
+
   static void _handleNotificationResponse(NotificationResponse details) {
+    LoggingService.instance.info(
+      'Notification response received',
+      data: {
+        'actionId': details.actionId,
+        'payload': details.payload ?? '',
+      },
+    );
+    if (details.actionId == _adhanStopActionId) {
+      unawaited(_handleAdhanStop(details));
+      return;
+    }
     final action = _mapNotificationAction(details.actionId);
     if (action != null) {
       _mediaActionController.add(action);
@@ -406,6 +761,98 @@ class NotificationService {
     }
 
     _onNotificationTap?.call(payload);
+  }
+
+  static Future<void> _handleAdhanStop(NotificationResponse details) async {
+    try {
+      await AdhanPlayerService.instance.stop();
+    } catch (error) {
+      LoggingService.instance.error(
+        'Failed to stop adhan playback',
+        error: error,
+      );
+    }
+    try {
+      await AdhanAlarmService.stopPlayback();
+    } catch (error) {
+      LoggingService.instance.error(
+        'Failed to stop native adhan playback',
+        error: error,
+      );
+    }
+    final payload = details.payload;
+    final notificationId = details.id;
+    String? prayerName;
+    if (payload != null && payload.isNotEmpty) {
+      final parts = payload.split('|');
+      if (parts.isNotEmpty && parts.first == 'adhan') {
+        final candidate = parts.length > 1 ? parts[1] : '';
+        if (candidate.isNotEmpty) {
+          prayerName = candidate;
+        }
+      }
+    }
+    LoggingService.instance.info(
+      'Handling adhan stop action',
+      data: {
+        'prayerName': prayerName ?? '',
+        'notificationId': notificationId ?? -1,
+      },
+    );
+    if (notificationId != null) {
+      if (prayerName == 'Test') {
+        await cancelTestAdhanNotification();
+      } else {
+        // Cancel just this occurrence/fallback (do not disable future prayer reminders).
+        await AdhanAlarmService.cancel(notificationId);
+      }
+      // Best-effort: clear any flutter-local-notifications UI with the same id.
+      await _plugin.cancel(notificationId);
+    } else if (prayerName == 'Test') {
+      await cancelTestAdhanNotification();
+    }
+    _adhanStopController.add(prayerName);
+  }
+
+  static Future<void> handleBackgroundNotificationResponse(
+    NotificationResponse details,
+    FlutterLocalNotificationsPlugin plugin,
+  ) async {
+    if (details.actionId != _adhanStopActionId) return;
+    try {
+      final id = details.id;
+      if (id != null) {
+        await plugin.cancel(id);
+        return;
+      }
+      String? prayerName;
+      final payload = details.payload;
+      if (payload != null && payload.isNotEmpty) {
+        final parts = payload.split('|');
+        if (parts.isNotEmpty && parts.first == 'adhan') {
+          final candidate = parts.length > 1 ? parts[1] : '';
+          if (candidate.isNotEmpty) {
+            prayerName = candidate;
+          }
+        }
+      }
+      if (prayerName != null) {
+        if (prayerName == 'Test') {
+          await plugin.cancel(_testAdhanNotificationId);
+        } else {
+          final prayerId = _legacyPrayerIds[prayerName];
+          if (prayerId != null) {
+            await plugin.cancel(prayerId);
+          } else {
+            await plugin.cancelAll();
+          }
+        }
+      } else {
+        await plugin.cancelAll();
+      }
+    } catch (_) {
+      // Best-effort cancellation in background.
+    }
   }
 
   static MediaNotificationAction? _mapNotificationAction(String? actionId) {
@@ -502,11 +949,27 @@ class NotificationService {
 
   static Future<Map<String, bool>> _loadNotificationPrefs() async {
     final prefs = await SharedPreferences.getInstance();
-    const keys = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
     final data = <String, bool>{};
-    for (final key in keys) {
+    var enabledCount = 0;
+    for (final key in _prayerKeys) {
       // Default to true - all prayer notifications enabled by default
-      data[key] = prefs.getBool('taqwa.notify.$key') ?? true;
+      final enabled = prefs.getBool('taqwa.notify.$key') ?? true;
+      data[key] = enabled;
+      if (enabled) {
+        enabledCount += 1;
+      }
+    }
+    if (enabledCount == 0 &&
+        !(prefs.getBool(_prayerPrefsRecoveredDefaultsKey) ?? false)) {
+      for (final key in _prayerKeys) {
+        data[key] = true;
+        await prefs.setBool('taqwa.notify.$key', true);
+      }
+      await prefs.setBool(_prayerPrefsRecoveredDefaultsKey, true);
+      LoggingService.instance.warn(
+        'Recovered prayer reminder preferences to defaults',
+        data: {'restored': _prayerKeys.length},
+      );
     }
     return data;
   }
@@ -521,6 +984,7 @@ class NotificationService {
   ) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('taqwa.notify.$prayer', value);
+    await prefs.setBool(_prayerPrefsRecoveredDefaultsKey, true);
   }
 
   static void _setActivePreviewKey(String? key) {
@@ -539,7 +1003,10 @@ class NotificationService {
         }
       },
       onError: (error) {
-        debugPrint('Player state stream error: $error');
+        LoggingService.instance.error(
+          'Preview player state stream error',
+          error: error,
+        );
         _setActivePreviewKey(null);
       },
     );
@@ -555,6 +1022,56 @@ class NotificationService {
   static Future<void> saveSelectedAdhanSound(String key) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(adhanSoundPrefKey, key);
+  }
+
+  static Future<AdhanAlertPreferences> loadAdhanAlertPreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    final bypassSilent = prefs.getBool(adhanBypassSilentPrefKey) ?? false;
+    final asAlarm = prefs.getBool(adhanAsAlarmPrefKey) ?? true;
+    return AdhanAlertPreferences(
+      bypassSilent: bypassSilent,
+      asAlarm: asAlarm,
+    );
+  }
+
+  static Future<void> setAdhanBypassSilent(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(adhanBypassSilentPrefKey, value);
+  }
+
+  static Future<void> setAdhanAsAlarm(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(adhanAsAlarmPrefKey, value);
+  }
+
+  static Future<void> vibrateFeedback({int durationMs = 60}) async {
+    try {
+      await AdhanAlarmService.vibrateOnce(
+        durationMs: durationMs,
+        alarmUsage: true,
+      );
+    } catch (_) {
+      // Best-effort haptic feedback.
+    }
+  }
+
+  static Future<Map<String, bool>> loadPrayerVibratePreferences() async {
+    final prefs = await SharedPreferences.getInstance();
+    final data = <String, bool>{};
+    for (final key in _prayerKeys) {
+      data[key] = prefs.getBool('$_adhanVibrateOnlyPrefix$key') ?? false;
+    }
+    return data;
+  }
+
+  static Future<bool> loadPrayerVibrateOnly(String prayer) async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool('$_adhanVibrateOnlyPrefix$prayer') ?? false;
+  }
+
+  static Future<void> setPrayerVibrateOnly(String prayer, bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('$_adhanVibrateOnlyPrefix$prayer', value);
   }
 
   static Future<AdhanSound> _resolveSelectedSound() async {
@@ -579,6 +1096,14 @@ class NotificationService {
     if (notificationsEnabledNotifier.value != enabledPref) {
       notificationsEnabledNotifier.value = enabledPref;
     }
+    LoggingService.instance.info(
+      'Notifications enabled check',
+      data: {
+        'userEnabled': enabledPref,
+        'systemEnabled': systemEnabled ?? true,
+        'effectiveEnabled': enabled,
+      },
+    );
     return enabled;
   }
 
@@ -589,6 +1114,10 @@ class NotificationService {
     if (notificationsEnabledNotifier.value != value) {
       notificationsEnabledNotifier.value = value;
     }
+    LoggingService.instance.info(
+      'Notifications enabled updated',
+      data: {'enabled': value},
+    );
     if (value) {
       await _ensureAndroidPermissions(
         _plugin.resolvePlatformSpecificImplementation<
@@ -609,7 +1138,10 @@ class NotificationService {
         return details?.notificationResponse?.payload;
       }
     } catch (error) {
-      debugPrint('Failed to read notification launch payload: $error');
+      LoggingService.instance.warn(
+        'Failed to read notification launch payload',
+        error: error,
+      );
     }
     return null;
   }
@@ -630,7 +1162,11 @@ class NotificationService {
       await _previewPlayer.setAsset(assetPath);
       await _previewPlayer.play();
     } catch (error) {
-      debugPrint('Unable to play adhan preview: $error');
+      LoggingService.instance.error(
+        'Unable to play adhan preview',
+        data: {'soundKey': soundKey, 'assetPath': assetPath},
+        error: error,
+      );
       _setActivePreviewKey(null);
     }
   }
@@ -639,8 +1175,25 @@ class NotificationService {
     try {
       await _previewPlayer.stop();
     } catch (error) {
-      debugPrint('Error stopping preview: $error');
+      LoggingService.instance.error(
+        'Error stopping preview',
+        error: error,
+      );
     }
     _setActivePreviewKey(null);
   }
+}
+
+@pragma('vm:entry-point')
+Future<void> notificationTapBackground(NotificationResponse details) async {
+  // Background action handler for notification buttons.
+  WidgetsFlutterBinding.ensureInitialized();
+  const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+  const settings = InitializationSettings(android: androidSettings);
+  final plugin = FlutterLocalNotificationsPlugin();
+  await plugin.initialize(settings);
+  await NotificationService.handleBackgroundNotificationResponse(
+    details,
+    plugin,
+  );
 }

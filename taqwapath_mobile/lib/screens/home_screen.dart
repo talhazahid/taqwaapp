@@ -1,6 +1,7 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -14,16 +15,27 @@ import '../theme/app_theme.dart';
 import '../utils/hadith_share.dart';
 import '../widgets/next_prayer_card.dart';
 import 'calendar_screen.dart';
+import 'donate_screen.dart';
 import 'hadith_screen.dart';
 import 'qibla_compass_screen.dart';
 import 'quran_screen.dart';
+import 'read_quran_screen.dart';
 import 'salah_screen.dart';
 import 'zakat_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.onNavigate});
+  const HomeScreen({
+    super.key,
+    this.onNavigate,
+    this.refreshListenable,
+    this.initialPrayerData,
+    this.initialHadith,
+  });
 
   final ValueChanged<int>? onNavigate;
+  final ValueListenable<int>? refreshListenable;
+  final PrayerData? initialPrayerData;
+  final HadithItem? initialHadith;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -42,33 +54,74 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _wasOnline = true;
   bool _loading = true;
   HadithItem? _hadith;
+  VoidCallback? _refreshListener;
+  String? _settingsSignature;
 
   @override
   void initState() {
     super.initState();
+    _primeInitialData();
+    if (widget.refreshListenable != null) {
+      _refreshListener = () {
+        unawaited(_refreshFromSettings());
+      };
+      widget.refreshListenable!.addListener(_refreshListener!);
+    }
     _loadData();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _updateCountdown());
+    _timer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _updateCountdown(),
+    );
     _startConnectivityChecks();
   }
 
   @override
   void dispose() {
+    if (_refreshListener != null) {
+      widget.refreshListenable!.removeListener(_refreshListener!);
+    }
     _timer?.cancel();
     _connectivityTimer?.cancel();
     super.dispose();
   }
 
   Future<void> _loadData() async {
-    final cached = await _prayerService.loadCachedPrayerTimes();
-    if (cached != null) {
-      _applyPrayerData(cached);
+    final settings = await _prayerService.loadSettings();
+    _settingsSignature = _buildSettingsSignature(settings);
+    if (_prayerData == null) {
+      final cached = await _prayerService.loadCachedPrayerTimes(
+        settings: settings,
+      );
+      if (cached != null) {
+        _applyPrayerData(cached);
+      }
     }
-    await _refreshPrayerData(showLoading: _prayerData == null);
-    final hadith = await _hadithService.loadDailyHadith();
-    if (mounted) {
-      setState(() {
-        _hadith = hadith;
-      });
+    await _refreshPrayerData(
+      showLoading: _prayerData == null,
+      settings: settings,
+    );
+    if (_hadith == null) {
+      final hadith = await _hadithService.loadDailyHadith();
+      if (mounted) {
+        setState(() {
+          _hadith = hadith;
+        });
+      }
+    }
+  }
+
+  void _primeInitialData() {
+    final data = widget.initialPrayerData;
+    if (data != null) {
+      final moment = PrayerService.computeNextMoment(data.times);
+      final countdown = moment.nextTime.difference(DateTime.now());
+      _prayerData = data;
+      _moment = moment;
+      _countdown = countdown;
+      _loading = false;
+    }
+    if (widget.initialHadith != null) {
+      _hadith = widget.initialHadith;
     }
   }
 
@@ -77,21 +130,32 @@ class _HomeScreenState extends State<HomeScreen> {
       widget.onNavigate!(1);
       return;
     }
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SalahScreen()));
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => const SalahScreen())).then((_) {
+      if (!mounted) return;
+      unawaited(_refreshFromSettings());
+    });
   }
 
-  Future<void> _refreshPrayerData({bool showLoading = false}) async {
+  Future<void> _refreshPrayerData({
+    bool showLoading = false,
+    PrayerSettings? settings,
+  }) async {
     if (showLoading) {
       setState(() {
         _loading = true;
       });
     }
+    final resolved = settings ?? await _prayerService.loadSettings();
     try {
-      final data = await _prayerService.fetchPrayerTimes();
+      final data = await _prayerService.fetchPrayerTimes(settings: resolved);
       _applyPrayerData(data);
       await WidgetService.updatePrayerWidget(data);
     } catch (_) {
-      final cached = await _prayerService.loadCachedPrayerTimes();
+      final cached = await _prayerService.loadCachedPrayerTimes(
+        settings: resolved,
+      );
       if (cached != null) {
         _applyPrayerData(cached);
         return;
@@ -101,6 +165,43 @@ class _HomeScreenState extends State<HomeScreen> {
         _loading = false;
       });
     }
+  }
+
+  Future<void> _refreshFromSettings() async {
+    final settings = await _prayerService.loadSettings();
+    final signature = _buildSettingsSignature(settings);
+    final cached = await _prayerService.loadCachedPrayerTimes(
+      settings: settings,
+    );
+    if (cached != null &&
+        (_prayerData == null ||
+            cached.fetchedAt.isAfter(_prayerData!.fetchedAt))) {
+      _applyPrayerData(cached);
+    }
+    if (signature != _settingsSignature) {
+      _settingsSignature = signature;
+      await _refreshPrayerData(settings: settings);
+      return;
+    }
+    if (_isStaleForToday(cached)) {
+      await _refreshPrayerData(settings: settings);
+    }
+  }
+
+  bool _isStaleForToday(PrayerData? data) {
+    if (data == null) return true;
+    final now = DateTime.now();
+    return data.fetchedAt.year != now.year ||
+        data.fetchedAt.month != now.month ||
+        data.fetchedAt.day != now.day;
+  }
+
+  String _buildSettingsSignature(PrayerSettings settings) {
+    final city = settings.city.trim().toLowerCase();
+    final country = settings.country.trim().toLowerCase();
+    final lat = settings.latitude?.toStringAsFixed(4) ?? '';
+    final lng = settings.longitude?.toStringAsFixed(4) ?? '';
+    return '$city|$country|${settings.method}|${settings.school}|$lat|$lng';
   }
 
   void _applyPrayerData(PrayerData data) {
@@ -117,8 +218,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _startConnectivityChecks() {
     _connectivityTimer?.cancel();
-    _connectivityTimer =
-        Timer.periodic(_internetCheckInterval, (_) => _checkConnectivity());
+    _connectivityTimer = Timer.periodic(
+      _internetCheckInterval,
+      (_) => _checkConnectivity(),
+    );
   }
 
   Future<void> _checkConnectivity() async {
@@ -132,8 +235,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<bool> _hasInternetConnection() async {
     try {
-      final result = await InternetAddress.lookup('api.aladhan.com')
-          .timeout(const Duration(seconds: 3));
+      final result = await InternetAddress.lookup(
+        'api.aladhan.com',
+      ).timeout(const Duration(seconds: 3));
       return result.isNotEmpty && result.first.rawAddress.isNotEmpty;
     } catch (_) {
       return false;
@@ -195,31 +299,42 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildDateStrip(HijriCalendar hijri, String gregorian) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppColors.teal.withOpacity(0.12),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: AppColors.teal.withOpacity(0.2)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Row(
+        onTap: () {
+          Navigator.of(
+            context,
+          ).push(MaterialPageRoute(builder: (_) => const CalendarScreen()));
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: AppColors.teal.withOpacity(0.12),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: AppColors.teal.withOpacity(0.2)),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Icon(Icons.calendar_today, size: 18),
-              const SizedBox(width: 8),
+              Row(
+                children: [
+                  const Icon(Icons.calendar_today, size: 18),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${hijri.hDay} ${hijri.longMonthName} ${hijri.hYear} Hijri',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
               Text(
-                'Hijri ${hijri.hDay} ${hijri.longMonthName} ${hijri.hYear}',
-                style: const TextStyle(fontWeight: FontWeight.w600),
+                gregorian,
+                style: const TextStyle(color: AppColors.inkMuted, fontSize: 12),
               ),
             ],
           ),
-          Text(
-            gregorian,
-            style: const TextStyle(color: AppColors.inkMuted, fontSize: 12),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -242,12 +357,21 @@ class _HomeScreenState extends State<HomeScreen> {
           itemBuilder: (context, index) {
             final entry = entries[index];
             final isNext = _moment?.nextName == entry.key;
+            final label = PrayerService.displayPrayerName(
+              entry.key,
+              date: entry.value,
+            );
             return SizedBox(
               width: 86,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
-                  color: isNext ? AppColors.gold.withOpacity(0.2) : AppColors.white,
+                  color: isNext
+                      ? AppColors.gold.withOpacity(0.2)
+                      : AppColors.white,
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(color: AppColors.border),
                 ),
@@ -255,10 +379,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
-                      entry.key,
+                      label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 11,
+                      ),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -280,75 +407,100 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildQuickActions(BuildContext context) {
-    final actionTileWidth = 96.0;
-    final actions = [
-      _ActionTile(
-        label: 'Salah',
-        icon: Icons.schedule,
-        width: actionTileWidth,
-        onTap: _openSalah,
-      ),
-      _ActionTile(
-        label: 'Qibla',
-        icon: Icons.explore,
-        width: actionTileWidth,
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(builder: (_) => const QiblaCompassScreen()),
-        ),
-      ),
-      _ActionTile(
-        label: 'Quran',
-        icon: Icons.headphones,
-        width: actionTileWidth,
-        onTap: () {
-          if (widget.onNavigate != null) {
-            widget.onNavigate!(2);
-          } else {
-            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuranScreen()));
-          }
-        },
-      ),
-      _ActionTile(
-        label: 'Hadith',
-        icon: Icons.menu_book,
-        width: actionTileWidth,
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const HadithScreen())),
-      ),
-      _ActionTile(
-        label: 'Calendar',
-        icon: Icons.calendar_month,
-        width: actionTileWidth,
-        onTap: () {
-          if (widget.onNavigate != null) {
-            widget.onNavigate!(3);
-          } else {
-            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CalendarScreen()));
-          }
-        },
-      ),
-      _ActionTile(
-        label: 'Zakat',
-        icon: Icons.calculate,
-        width: actionTileWidth,
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ZakatScreen())),
-      ),
-    ];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Quick access', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 76,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: actions.length,
-            separatorBuilder: (context, index) => const SizedBox(width: 12),
-            itemBuilder: (context, index) => actions[index],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const spacing = 8.0;
+        final available = constraints.maxWidth - (spacing * 3);
+        final actionTileWidth = (available / 4).clamp(76.0, 100.0);
+        final actions = [
+          _ActionTile(
+            label: 'Salah',
+            icon: Icons.schedule,
+            width: actionTileWidth,
+            onTap: _openSalah,
           ),
-        ),
-      ],
+          _ActionTile(
+            label: 'Listen Quran',
+            icon: Icons.headphones,
+            width: actionTileWidth,
+            onTap: () {
+              if (widget.onNavigate != null) {
+                widget.onNavigate!(2);
+              } else {
+                Navigator.of(
+                  context,
+                ).push(MaterialPageRoute(builder: (_) => const QuranScreen()));
+              }
+            },
+          ),
+          _ActionTile(
+            label: 'Read Quran',
+            icon: Icons.auto_stories,
+            width: actionTileWidth,
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const ReadQuranScreen())),
+          ),
+          _ActionTile(
+            label: 'Donate',
+            icon: Icons.volunteer_activism,
+            width: actionTileWidth,
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const DonateScreen())),
+          ),
+          _ActionTile(
+            label: 'Hadith',
+            icon: Icons.menu_book,
+            width: actionTileWidth,
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const HadithScreen())),
+          ),
+          _ActionTile(
+            label: 'Calendar',
+            icon: Icons.calendar_month,
+            width: actionTileWidth,
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const CalendarScreen())),
+          ),
+          _ActionTile(
+            label: 'Qibla',
+            icon: Icons.explore,
+            width: actionTileWidth,
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const QiblaCompassScreen())),
+          ),
+          _ActionTile(
+            label: 'Zakat',
+            icon: Icons.calculate,
+            width: actionTileWidth,
+            onTap: () => Navigator.of(
+              context,
+            ).push(MaterialPageRoute(builder: (_) => const ZakatScreen())),
+          ),
+        ];
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Quick access', style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 76,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: actions.length,
+                separatorBuilder: (context, index) =>
+                    const SizedBox(width: spacing),
+                itemBuilder: (context, index) => actions[index],
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -357,7 +509,10 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Hadith of the day', style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Hadith of the day',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 10),
           if (_hadith == null)
             const Text('Loading hadith...')
@@ -377,14 +532,18 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 8),
             Text(
               _hadith!.reference,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.inkMuted),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: AppColors.inkMuted),
             ),
           ],
           const SizedBox(height: 10),
           Row(
             children: [
               OutlinedButton.icon(
-                onPressed: _hadith == null ? null : () => _shareHadith(_hadith!),
+                onPressed: _hadith == null
+                    ? null
+                    : () => _shareHadith(_hadith!),
                 icon: const Icon(Icons.share, size: 18),
                 label: const Text('Share'),
               ),
@@ -408,9 +567,15 @@ class _HomeScreenState extends State<HomeScreen> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Listen Quran', style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                'Listen Quran',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               const SizedBox(height: 6),
-              Text('Continue your recitation', style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                'Continue your recitation',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
             ],
           ),
           IconButton(
@@ -420,7 +585,9 @@ class _HomeScreenState extends State<HomeScreen> {
               if (widget.onNavigate != null) {
                 widget.onNavigate!(2);
               } else {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const QuranScreen()));
+                Navigator.of(
+                  context,
+                ).push(MaterialPageRoute(builder: (_) => const QuranScreen()));
               }
             },
           ),
@@ -429,10 +596,15 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildCard({required Widget child, BoxDecoration? decoration, EdgeInsets? padding}) {
+  Widget _buildCard({
+    required Widget child,
+    BoxDecoration? decoration,
+    EdgeInsets? padding,
+  }) {
     return Container(
       padding: padding ?? const EdgeInsets.all(16),
-      decoration: decoration ??
+      decoration:
+          decoration ??
           BoxDecoration(
             color: AppColors.white,
             borderRadius: BorderRadius.circular(20),
@@ -468,9 +640,9 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Hadith copied to clipboard')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Hadith copied to clipboard')));
   }
 }
 
@@ -510,8 +682,9 @@ class _ActionTile extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 label,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -521,4 +694,3 @@ class _ActionTile extends StatelessWidget {
     );
   }
 }
-

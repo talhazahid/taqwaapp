@@ -20,12 +20,16 @@ class MediaControlReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         
-        // Use a singleton to communicate with MediaControlPlugin
-        MediaControlPlugin.Companion.handleMediaAction(action)
-        
-        // Handle delete action to stop playback and clear notification
+        // Use a singleton to communicate with MediaControlPlugin.
+        // Avoid double-dispatching stop/delete events.
+        if (action == ACTION_DELETE) {
+            MediaControlPlugin.handleMediaAction("stop")
+        } else {
+            MediaControlPlugin.handleMediaAction(action)
+        }
+
+        // Ensure notification is cleared on stop/delete even if Flutter isn't available.
         if (action == ACTION_DELETE || action == ACTION_STOP) {
-            MediaControlPlugin.Companion.handleMediaAction("stop")
             val manager =
                 context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.cancel(NOTIFICATION_ID)

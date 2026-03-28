@@ -23,3 +23,8 @@ build/
 # Temporary files
 *.log
 *.tmp
+
+# Android signing
+**/key.properties
+**/*.jks
+**/*.keystore

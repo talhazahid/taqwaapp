@@ -1,0 +1,914 @@
+﻿[
+    {
+        "number":  1,
+        "ayas":  7,
+        "nameArabic":  "الفاتحة",
+        "nameTrans":  "Al-Faatiha",
+        "nameEnglish":  "The Opening",
+        "type":  "Meccan"
+    },
+    {
+        "number":  2,
+        "ayas":  286,
+        "nameArabic":  "البقرة",
+        "nameTrans":  "Al-Baqara",
+        "nameEnglish":  "The Cow",
+        "type":  "Medinan"
+    },
+    {
+        "number":  3,
+        "ayas":  200,
+        "nameArabic":  "آل عمران",
+        "nameTrans":  "Aal-i-Imraan",
+        "nameEnglish":  "The Family of Imraan",
+        "type":  "Medinan"
+    },
+    {
+        "number":  4,
+        "ayas":  176,
+        "nameArabic":  "النساء",
+        "nameTrans":  "An-Nisaa",
+        "nameEnglish":  "The Women",
+        "type":  "Medinan"
+    },
+    {
+        "number":  5,
+        "ayas":  120,
+        "nameArabic":  "المائدة",
+        "nameTrans":  "Al-Maaida",
+        "nameEnglish":  "The Table",
+        "type":  "Medinan"
+    },
+    {
+        "number":  6,
+        "ayas":  165,
+        "nameArabic":  "الأنعام",
+        "nameTrans":  "Al-An\u0027aam",
+        "nameEnglish":  "The Cattle",
+        "type":  "Meccan"
+    },
+    {
+        "number":  7,
+        "ayas":  206,
+        "nameArabic":  "الأعراف",
+        "nameTrans":  "Al-A\u0027raaf",
+        "nameEnglish":  "The Heights",
+        "type":  "Meccan"
+    },
+    {
+        "number":  8,
+        "ayas":  75,
+        "nameArabic":  "الأنفال",
+        "nameTrans":  "Al-Anfaal",
+        "nameEnglish":  "The Spoils of War",
+        "type":  "Medinan"
+    },
+    {
+        "number":  9,
+        "ayas":  129,
+        "nameArabic":  "التوبة",
+        "nameTrans":  "At-Tawba",
+        "nameEnglish":  "The Repentance",
+        "type":  "Medinan"
+    },
+    {
+        "number":  10,
+        "ayas":  109,
+        "nameArabic":  "يونس",
+        "nameTrans":  "Yunus",
+        "nameEnglish":  "Jonas",
+        "type":  "Meccan"
+    },
+    {
+        "number":  11,
+        "ayas":  123,
+        "nameArabic":  "هود",
+        "nameTrans":  "Hud",
+        "nameEnglish":  "Hud",
+        "type":  "Meccan"
+    },
+    {
+        "number":  12,
+        "ayas":  111,
+        "nameArabic":  "يوسف",
+        "nameTrans":  "Yusuf",
+        "nameEnglish":  "Joseph",
+        "type":  "Meccan"
+    },
+    {
+        "number":  13,
+        "ayas":  43,
+        "nameArabic":  "الرعد",
+        "nameTrans":  "Ar-Ra\u0027d",
+        "nameEnglish":  "The Thunder",
+        "type":  "Medinan"
+    },
+    {
+        "number":  14,
+        "ayas":  52,
+        "nameArabic":  "ابراهيم",
+        "nameTrans":  "Ibrahim",
+        "nameEnglish":  "Abraham",
+        "type":  "Meccan"
+    },
+    {
+        "number":  15,
+        "ayas":  99,
+        "nameArabic":  "الحجر",
+        "nameTrans":  "Al-Hijr",
+        "nameEnglish":  "The Rock",
+        "type":  "Meccan"
+    },
+    {
+        "number":  16,
+        "ayas":  128,
+        "nameArabic":  "النحل",
+        "nameTrans":  "An-Nahl",
+        "nameEnglish":  "The Bee",
+        "type":  "Meccan"
+    },
+    {
+        "number":  17,
+        "ayas":  111,
+        "nameArabic":  "الإسراء",
+        "nameTrans":  "Al-Israa",
+        "nameEnglish":  "The Night Journey",
+        "type":  "Meccan"
+    },
+    {
+        "number":  18,
+        "ayas":  110,
+        "nameArabic":  "الكهف",
+        "nameTrans":  "Al-Kahf",
+        "nameEnglish":  "The Cave",
+        "type":  "Meccan"
+    },
+    {
+        "number":  19,
+        "ayas":  98,
+        "nameArabic":  "مريم",
+        "nameTrans":  "Maryam",
+        "nameEnglish":  "Mary",
+        "type":  "Meccan"
+    },
+    {
+        "number":  20,
+        "ayas":  135,
+        "nameArabic":  "طه",
+        "nameTrans":  "Taa-Haa",
+        "nameEnglish":  "Taa-Haa",
+        "type":  "Meccan"
+    },
+    {
+        "number":  21,
+        "ayas":  112,
+        "nameArabic":  "الأنبياء",
+        "nameTrans":  "Al-Anbiyaa",
+        "nameEnglish":  "The Prophets",
+        "type":  "Meccan"
+    },
+    {
+        "number":  22,
+        "ayas":  78,
+        "nameArabic":  "الحج",
+        "nameTrans":  "Al-Hajj",
+        "nameEnglish":  "The Pilgrimage",
+        "type":  "Medinan"
+    },
+    {
+        "number":  23,
+        "ayas":  118,
+        "nameArabic":  "المؤمنون",
+        "nameTrans":  "Al-Muminoon",
+        "nameEnglish":  "The Believers",
+        "type":  "Meccan"
+    },
+    {
+        "number":  24,
+        "ayas":  64,
+        "nameArabic":  "النور",
+        "nameTrans":  "An-Noor",
+        "nameEnglish":  "The Light",
+        "type":  "Medinan"
+    },
+    {
+        "number":  25,
+        "ayas":  77,
+        "nameArabic":  "الفرقان",
+        "nameTrans":  "Al-Furqaan",
+        "nameEnglish":  "The Criterion",
+        "type":  "Meccan"
+    },
+    {
+        "number":  26,
+        "ayas":  227,
+        "nameArabic":  "الشعراء",
+        "nameTrans":  "Ash-Shu\u0027araa",
+        "nameEnglish":  "The Poets",
+        "type":  "Meccan"
+    },
+    {
+        "number":  27,
+        "ayas":  93,
+        "nameArabic":  "النمل",
+        "nameTrans":  "An-Naml",
+        "nameEnglish":  "The Ant",
+        "type":  "Meccan"
+    },
+    {
+        "number":  28,
+        "ayas":  88,
+        "nameArabic":  "القصص",
+        "nameTrans":  "Al-Qasas",
+        "nameEnglish":  "The Stories",
+        "type":  "Meccan"
+    },
+    {
+        "number":  29,
+        "ayas":  69,
+        "nameArabic":  "العنكبوت",
+        "nameTrans":  "Al-Ankaboot",
+        "nameEnglish":  "The Spider",
+        "type":  "Meccan"
+    },
+    {
+        "number":  30,
+        "ayas":  60,
+        "nameArabic":  "الروم",
+        "nameTrans":  "Ar-Room",
+        "nameEnglish":  "The Romans",
+        "type":  "Meccan"
+    },
+    {
+        "number":  31,
+        "ayas":  34,
+        "nameArabic":  "لقمان",
+        "nameTrans":  "Luqman",
+        "nameEnglish":  "Luqman",
+        "type":  "Meccan"
+    },
+    {
+        "number":  32,
+        "ayas":  30,
+        "nameArabic":  "السجدة",
+        "nameTrans":  "As-Sajda",
+        "nameEnglish":  "The Prostration",
+        "type":  "Meccan"
+    },
+    {
+        "number":  33,
+        "ayas":  73,
+        "nameArabic":  "الأحزاب",
+        "nameTrans":  "Al-Ahzaab",
+        "nameEnglish":  "The Clans",
+        "type":  "Medinan"
+    },
+    {
+        "number":  34,
+        "ayas":  54,
+        "nameArabic":  "سبإ",
+        "nameTrans":  "Saba",
+        "nameEnglish":  "Sheba",
+        "type":  "Meccan"
+    },
+    {
+        "number":  35,
+        "ayas":  45,
+        "nameArabic":  "فاطر",
+        "nameTrans":  "Faatir",
+        "nameEnglish":  "The Originator",
+        "type":  "Meccan"
+    },
+    {
+        "number":  36,
+        "ayas":  83,
+        "nameArabic":  "يس",
+        "nameTrans":  "Yaseen",
+        "nameEnglish":  "Yaseen",
+        "type":  "Meccan"
+    },
+    {
+        "number":  37,
+        "ayas":  182,
+        "nameArabic":  "الصافات",
+        "nameTrans":  "As-Saaffaat",
+        "nameEnglish":  "Those drawn up in Ranks",
+        "type":  "Meccan"
+    },
+    {
+        "number":  38,
+        "ayas":  88,
+        "nameArabic":  "ص",
+        "nameTrans":  "Saad",
+        "nameEnglish":  "The letter Saad",
+        "type":  "Meccan"
+    },
+    {
+        "number":  39,
+        "ayas":  75,
+        "nameArabic":  "الزمر",
+        "nameTrans":  "Az-Zumar",
+        "nameEnglish":  "The Groups",
+        "type":  "Meccan"
+    },
+    {
+        "number":  40,
+        "ayas":  85,
+        "nameArabic":  "غافر",
+        "nameTrans":  "Al-Ghaafir",
+        "nameEnglish":  "The Forgiver",
+        "type":  "Meccan"
+    },
+    {
+        "number":  41,
+        "ayas":  54,
+        "nameArabic":  "فصلت",
+        "nameTrans":  "Fussilat",
+        "nameEnglish":  "Explained in detail",
+        "type":  "Meccan"
+    },
+    {
+        "number":  42,
+        "ayas":  53,
+        "nameArabic":  "الشورى",
+        "nameTrans":  "Ash-Shura",
+        "nameEnglish":  "Consultation",
+        "type":  "Meccan"
+    },
+    {
+        "number":  43,
+        "ayas":  89,
+        "nameArabic":  "الزخرف",
+        "nameTrans":  "Az-Zukhruf",
+        "nameEnglish":  "Ornaments of gold",
+        "type":  "Meccan"
+    },
+    {
+        "number":  44,
+        "ayas":  59,
+        "nameArabic":  "الدخان",
+        "nameTrans":  "Ad-Dukhaan",
+        "nameEnglish":  "The Smoke",
+        "type":  "Meccan"
+    },
+    {
+        "number":  45,
+        "ayas":  37,
+        "nameArabic":  "الجاثية",
+        "nameTrans":  "Al-Jaathiya",
+        "nameEnglish":  "Crouching",
+        "type":  "Meccan"
+    },
+    {
+        "number":  46,
+        "ayas":  35,
+        "nameArabic":  "الأحقاف",
+        "nameTrans":  "Al-Ahqaf",
+        "nameEnglish":  "The Dunes",
+        "type":  "Meccan"
+    },
+    {
+        "number":  47,
+        "ayas":  38,
+        "nameArabic":  "محمد",
+        "nameTrans":  "Muhammad",
+        "nameEnglish":  "Muhammad",
+        "type":  "Medinan"
+    },
+    {
+        "number":  48,
+        "ayas":  29,
+        "nameArabic":  "الفتح",
+        "nameTrans":  "Al-Fath",
+        "nameEnglish":  "The Victory",
+        "type":  "Medinan"
+    },
+    {
+        "number":  49,
+        "ayas":  18,
+        "nameArabic":  "الحجرات",
+        "nameTrans":  "Al-Hujuraat",
+        "nameEnglish":  "The Inner Apartments",
+        "type":  "Medinan"
+    },
+    {
+        "number":  50,
+        "ayas":  45,
+        "nameArabic":  "ق",
+        "nameTrans":  "Qaaf",
+        "nameEnglish":  "The letter Qaaf",
+        "type":  "Meccan"
+    },
+    {
+        "number":  51,
+        "ayas":  60,
+        "nameArabic":  "الذاريات",
+        "nameTrans":  "Adh-Dhaariyat",
+        "nameEnglish":  "The Winnowing Winds",
+        "type":  "Meccan"
+    },
+    {
+        "number":  52,
+        "ayas":  49,
+        "nameArabic":  "الطور",
+        "nameTrans":  "At-Tur",
+        "nameEnglish":  "The Mount",
+        "type":  "Meccan"
+    },
+    {
+        "number":  53,
+        "ayas":  62,
+        "nameArabic":  "النجم",
+        "nameTrans":  "An-Najm",
+        "nameEnglish":  "The Star",
+        "type":  "Meccan"
+    },
+    {
+        "number":  54,
+        "ayas":  55,
+        "nameArabic":  "القمر",
+        "nameTrans":  "Al-Qamar",
+        "nameEnglish":  "The Moon",
+        "type":  "Meccan"
+    },
+    {
+        "number":  55,
+        "ayas":  78,
+        "nameArabic":  "الرحمن",
+        "nameTrans":  "Ar-Rahmaan",
+        "nameEnglish":  "The Beneficent",
+        "type":  "Medinan"
+    },
+    {
+        "number":  56,
+        "ayas":  96,
+        "nameArabic":  "الواقعة",
+        "nameTrans":  "Al-Waaqia",
+        "nameEnglish":  "The Inevitable",
+        "type":  "Meccan"
+    },
+    {
+        "number":  57,
+        "ayas":  29,
+        "nameArabic":  "الحديد",
+        "nameTrans":  "Al-Hadid",
+        "nameEnglish":  "The Iron",
+        "type":  "Medinan"
+    },
+    {
+        "number":  58,
+        "ayas":  22,
+        "nameArabic":  "المجادلة",
+        "nameTrans":  "Al-Mujaadila",
+        "nameEnglish":  "The Pleading Woman",
+        "type":  "Medinan"
+    },
+    {
+        "number":  59,
+        "ayas":  24,
+        "nameArabic":  "الحشر",
+        "nameTrans":  "Al-Hashr",
+        "nameEnglish":  "The Exile",
+        "type":  "Medinan"
+    },
+    {
+        "number":  60,
+        "ayas":  13,
+        "nameArabic":  "الممتحنة",
+        "nameTrans":  "Al-Mumtahana",
+        "nameEnglish":  "She that is to be examined",
+        "type":  "Medinan"
+    },
+    {
+        "number":  61,
+        "ayas":  14,
+        "nameArabic":  "الصف",
+        "nameTrans":  "As-Saff",
+        "nameEnglish":  "The Ranks",
+        "type":  "Medinan"
+    },
+    {
+        "number":  62,
+        "ayas":  11,
+        "nameArabic":  "الجمعة",
+        "nameTrans":  "Al-Jumu\u0027a",
+        "nameEnglish":  "Friday",
+        "type":  "Medinan"
+    },
+    {
+        "number":  63,
+        "ayas":  11,
+        "nameArabic":  "المنافقون",
+        "nameTrans":  "Al-Munaafiqoon",
+        "nameEnglish":  "The Hypocrites",
+        "type":  "Medinan"
+    },
+    {
+        "number":  64,
+        "ayas":  18,
+        "nameArabic":  "التغابن",
+        "nameTrans":  "At-Taghaabun",
+        "nameEnglish":  "Mutual Disillusion",
+        "type":  "Medinan"
+    },
+    {
+        "number":  65,
+        "ayas":  12,
+        "nameArabic":  "الطلاق",
+        "nameTrans":  "At-Talaaq",
+        "nameEnglish":  "Divorce",
+        "type":  "Medinan"
+    },
+    {
+        "number":  66,
+        "ayas":  12,
+        "nameArabic":  "التحريم",
+        "nameTrans":  "At-Tahrim",
+        "nameEnglish":  "The Prohibition",
+        "type":  "Medinan"
+    },
+    {
+        "number":  67,
+        "ayas":  30,
+        "nameArabic":  "الملك",
+        "nameTrans":  "Al-Mulk",
+        "nameEnglish":  "The Sovereignty",
+        "type":  "Meccan"
+    },
+    {
+        "number":  68,
+        "ayas":  52,
+        "nameArabic":  "القلم",
+        "nameTrans":  "Al-Qalam",
+        "nameEnglish":  "The Pen",
+        "type":  "Meccan"
+    },
+    {
+        "number":  69,
+        "ayas":  52,
+        "nameArabic":  "الحاقة",
+        "nameTrans":  "Al-Haaqqa",
+        "nameEnglish":  "The Reality",
+        "type":  "Meccan"
+    },
+    {
+        "number":  70,
+        "ayas":  44,
+        "nameArabic":  "المعارج",
+        "nameTrans":  "Al-Ma\u0027aarij",
+        "nameEnglish":  "The Ascending Stairways",
+        "type":  "Meccan"
+    },
+    {
+        "number":  71,
+        "ayas":  28,
+        "nameArabic":  "نوح",
+        "nameTrans":  "Nooh",
+        "nameEnglish":  "Noah",
+        "type":  "Meccan"
+    },
+    {
+        "number":  72,
+        "ayas":  28,
+        "nameArabic":  "الجن",
+        "nameTrans":  "Al-Jinn",
+        "nameEnglish":  "The Jinn",
+        "type":  "Meccan"
+    },
+    {
+        "number":  73,
+        "ayas":  20,
+        "nameArabic":  "المزمل",
+        "nameTrans":  "Al-Muzzammil",
+        "nameEnglish":  "The Enshrouded One",
+        "type":  "Meccan"
+    },
+    {
+        "number":  74,
+        "ayas":  56,
+        "nameArabic":  "المدثر",
+        "nameTrans":  "Al-Muddaththir",
+        "nameEnglish":  "The Cloaked One",
+        "type":  "Meccan"
+    },
+    {
+        "number":  75,
+        "ayas":  40,
+        "nameArabic":  "القيامة",
+        "nameTrans":  "Al-Qiyaama",
+        "nameEnglish":  "The Resurrection",
+        "type":  "Meccan"
+    },
+    {
+        "number":  76,
+        "ayas":  31,
+        "nameArabic":  "الانسان",
+        "nameTrans":  "Al-Insaan",
+        "nameEnglish":  "Man",
+        "type":  "Medinan"
+    },
+    {
+        "number":  77,
+        "ayas":  50,
+        "nameArabic":  "المرسلات",
+        "nameTrans":  "Al-Mursalaat",
+        "nameEnglish":  "The Emissaries",
+        "type":  "Meccan"
+    },
+    {
+        "number":  78,
+        "ayas":  40,
+        "nameArabic":  "النبإ",
+        "nameTrans":  "An-Naba",
+        "nameEnglish":  "The Announcement",
+        "type":  "Meccan"
+    },
+    {
+        "number":  79,
+        "ayas":  46,
+        "nameArabic":  "النازعات",
+        "nameTrans":  "An-Naazi\u0027aat",
+        "nameEnglish":  "Those who drag forth",
+        "type":  "Meccan"
+    },
+    {
+        "number":  80,
+        "ayas":  42,
+        "nameArabic":  "عبس",
+        "nameTrans":  "Abasa",
+        "nameEnglish":  "He frowned",
+        "type":  "Meccan"
+    },
+    {
+        "number":  81,
+        "ayas":  29,
+        "nameArabic":  "التكوير",
+        "nameTrans":  "At-Takwir",
+        "nameEnglish":  "The Overthrowing",
+        "type":  "Meccan"
+    },
+    {
+        "number":  82,
+        "ayas":  19,
+        "nameArabic":  "الإنفطار",
+        "nameTrans":  "Al-Infitaar",
+        "nameEnglish":  "The Cleaving",
+        "type":  "Meccan"
+    },
+    {
+        "number":  83,
+        "ayas":  36,
+        "nameArabic":  "المطففين",
+        "nameTrans":  "Al-Mutaffifin",
+        "nameEnglish":  "Defrauding",
+        "type":  "Meccan"
+    },
+    {
+        "number":  84,
+        "ayas":  25,
+        "nameArabic":  "الإنشقاق",
+        "nameTrans":  "Al-Inshiqaaq",
+        "nameEnglish":  "The Splitting Open",
+        "type":  "Meccan"
+    },
+    {
+        "number":  85,
+        "ayas":  22,
+        "nameArabic":  "البروج",
+        "nameTrans":  "Al-Burooj",
+        "nameEnglish":  "The Constellations",
+        "type":  "Meccan"
+    },
+    {
+        "number":  86,
+        "ayas":  17,
+        "nameArabic":  "الطارق",
+        "nameTrans":  "At-Taariq",
+        "nameEnglish":  "The Morning Star",
+        "type":  "Meccan"
+    },
+    {
+        "number":  87,
+        "ayas":  19,
+        "nameArabic":  "الأعلى",
+        "nameTrans":  "Al-A\u0027laa",
+        "nameEnglish":  "The Most High",
+        "type":  "Meccan"
+    },
+    {
+        "number":  88,
+        "ayas":  26,
+        "nameArabic":  "الغاشية",
+        "nameTrans":  "Al-Ghaashiya",
+        "nameEnglish":  "The Overwhelming",
+        "type":  "Meccan"
+    },
+    {
+        "number":  89,
+        "ayas":  30,
+        "nameArabic":  "الفجر",
+        "nameTrans":  "Al-Fajr",
+        "nameEnglish":  "The Dawn",
+        "type":  "Meccan"
+    },
+    {
+        "number":  90,
+        "ayas":  20,
+        "nameArabic":  "البلد",
+        "nameTrans":  "Al-Balad",
+        "nameEnglish":  "The City",
+        "type":  "Meccan"
+    },
+    {
+        "number":  91,
+        "ayas":  15,
+        "nameArabic":  "الشمس",
+        "nameTrans":  "Ash-Shams",
+        "nameEnglish":  "The Sun",
+        "type":  "Meccan"
+    },
+    {
+        "number":  92,
+        "ayas":  21,
+        "nameArabic":  "الليل",
+        "nameTrans":  "Al-Lail",
+        "nameEnglish":  "The Night",
+        "type":  "Meccan"
+    },
+    {
+        "number":  93,
+        "ayas":  11,
+        "nameArabic":  "الضحى",
+        "nameTrans":  "Ad-Dhuhaa",
+        "nameEnglish":  "The Morning Hours",
+        "type":  "Meccan"
+    },
+    {
+        "number":  94,
+        "ayas":  8,
+        "nameArabic":  "الشرح",
+        "nameTrans":  "Ash-Sharh",
+        "nameEnglish":  "The Consolation",
+        "type":  "Meccan"
+    },
+    {
+        "number":  95,
+        "ayas":  8,
+        "nameArabic":  "التين",
+        "nameTrans":  "At-Tin",
+        "nameEnglish":  "The Fig",
+        "type":  "Meccan"
+    },
+    {
+        "number":  96,
+        "ayas":  19,
+        "nameArabic":  "العلق",
+        "nameTrans":  "Al-Alaq",
+        "nameEnglish":  "The Clot",
+        "type":  "Meccan"
+    },
+    {
+        "number":  97,
+        "ayas":  5,
+        "nameArabic":  "القدر",
+        "nameTrans":  "Al-Qadr",
+        "nameEnglish":  "The Power, Fate",
+        "type":  "Meccan"
+    },
+    {
+        "number":  98,
+        "ayas":  8,
+        "nameArabic":  "البينة",
+        "nameTrans":  "Al-Bayyina",
+        "nameEnglish":  "The Evidence",
+        "type":  "Medinan"
+    },
+    {
+        "number":  99,
+        "ayas":  8,
+        "nameArabic":  "الزلزلة",
+        "nameTrans":  "Az-Zalzala",
+        "nameEnglish":  "The Earthquake",
+        "type":  "Medinan"
+    },
+    {
+        "number":  100,
+        "ayas":  11,
+        "nameArabic":  "العاديات",
+        "nameTrans":  "Al-Aadiyaat",
+        "nameEnglish":  "The Chargers",
+        "type":  "Meccan"
+    },
+    {
+        "number":  101,
+        "ayas":  11,
+        "nameArabic":  "القارعة",
+        "nameTrans":  "Al-Qaari\u0027a",
+        "nameEnglish":  "The Calamity",
+        "type":  "Meccan"
+    },
+    {
+        "number":  102,
+        "ayas":  8,
+        "nameArabic":  "التكاثر",
+        "nameTrans":  "At-Takaathur",
+        "nameEnglish":  "Competition",
+        "type":  "Meccan"
+    },
+    {
+        "number":  103,
+        "ayas":  3,
+        "nameArabic":  "العصر",
+        "nameTrans":  "Al-Asr",
+        "nameEnglish":  "The Declining Day, Epoch",
+        "type":  "Meccan"
+    },
+    {
+        "number":  104,
+        "ayas":  9,
+        "nameArabic":  "الهمزة",
+        "nameTrans":  "Al-Humaza",
+        "nameEnglish":  "The Traducer",
+        "type":  "Meccan"
+    },
+    {
+        "number":  105,
+        "ayas":  5,
+        "nameArabic":  "الفيل",
+        "nameTrans":  "Al-Fil",
+        "nameEnglish":  "The Elephant",
+        "type":  "Meccan"
+    },
+    {
+        "number":  106,
+        "ayas":  4,
+        "nameArabic":  "قريش",
+        "nameTrans":  "Quraish",
+        "nameEnglish":  "Quraysh",
+        "type":  "Meccan"
+    },
+    {
+        "number":  107,
+        "ayas":  7,
+        "nameArabic":  "الماعون",
+        "nameTrans":  "Al-Maa\u0027un",
+        "nameEnglish":  "Almsgiving",
+        "type":  "Meccan"
+    },
+    {
+        "number":  108,
+        "ayas":  3,
+        "nameArabic":  "الكوثر",
+        "nameTrans":  "Al-Kawthar",
+        "nameEnglish":  "Abundance",
+        "type":  "Meccan"
+    },
+    {
+        "number":  109,
+        "ayas":  6,
+        "nameArabic":  "الكافرون",
+        "nameTrans":  "Al-Kaafiroon",
+        "nameEnglish":  "The Disbelievers",
+        "type":  "Meccan"
+    },
+    {
+        "number":  110,
+        "ayas":  3,
+        "nameArabic":  "النصر",
+        "nameTrans":  "An-Nasr",
+        "nameEnglish":  "Divine Support",
+        "type":  "Medinan"
+    },
+    {
+        "number":  111,
+        "ayas":  5,
+        "nameArabic":  "المسد",
+        "nameTrans":  "Al-Masad",
+        "nameEnglish":  "The Palm Fibre",
+        "type":  "Meccan"
+    },
+    {
+        "number":  112,
+        "ayas":  4,
+        "nameArabic":  "الإخلاص",
+        "nameTrans":  "Al-Ikhlaas",
+        "nameEnglish":  "Sincerity",
+        "type":  "Meccan"
+    },
+    {
+        "number":  113,
+        "ayas":  5,
+        "nameArabic":  "الفلق",
+        "nameTrans":  "Al-Falaq",
+        "nameEnglish":  "The Dawn",
+        "type":  "Meccan"
+    },
+    {
+        "number":  114,
+        "ayas":  6,
+        "nameArabic":  "الناس",
+        "nameTrans":  "An-Naas",
+        "nameEnglish":  "Mankind",
+        "type":  "Meccan"
+    }
+]
