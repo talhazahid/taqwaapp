@@ -3,6 +3,7 @@
 .idea/
 .vscode/
 *.iml
+.gradle/
 
 # OS specific
 .DS_Store
@@ -23,6 +24,7 @@ build/
 # Temporary files
 *.log
 *.tmp
+.tmp_*
 
 # Android signing
 **/key.properties

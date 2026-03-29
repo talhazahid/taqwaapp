@@ -43,3 +43,14 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Local debugging artifacts
+/tmp/
+tmp_*.txt
+tmp_*.xml
+tmp_*.png
+screen.png
+uidump.xml
+alarm_dump.txt
+device_packages*.txt
+nul
